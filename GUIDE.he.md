@@ -182,4 +182,24 @@ powershell -ExecutionPolicy Bypass -File startup.ps1
 - החיבור לטלפון מוצפן, והצימוד דורש קוד חד-פעמי.
 - &rlm;`phone-keys`, `settings.json`, `glide.log` ו-`logs` הם פרטיים, ו-git מתעלם מהם.
 
+## רישיון
+
+הרישיון הוא [PolyForm Noncommercial 1.0.0](LICENSE.md). זה תקציר, והנוסח המלא באנגלית הוא הקובע:
+
+- **מותר** להשתמש ב-Glide, לשנות ולהפיץ אותו בחינם לכל מטרה לא מסחרית, כמו שימוש אישי, תחביב, לימודים ומחקר.
+- **חובה** לצרף לכל עותק, גם אם שונה, את הרישיון או קישור אליו, ואת שורת הקרדיט הזאת:
+
+<div dir="ltr">
+
+```text
+Required Notice: Copyright 2026 doramelech (https://github.com/doramelech/glide)
+```
+
+</div>
+
+- **אסור** להשתמש בו באופן מסחרי. כדי לבקש רשות, [פותחים issue](https://github.com/doramelech/glide/issues).
+- התוכנה ניתנת כמו שהיא, בלי אחריות.
+
+לתוכנות ולמודלים ש-Glide משתמש בהם יש רישיונות משלהם, והם מופיעים ב-[THIRD_PARTY.md](THIRD_PARTY.md).
+
 </div>

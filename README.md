@@ -185,3 +185,15 @@ To build the phone app yourself you need JDK 17 or later, the Android SDK (with 
 ```powershell
 gradle assembleRelease
 ```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). In short, and the full text is what counts:
+
+- **You may** use, change and share Glide for free for any noncommercial purpose, such as personal use, hobby projects, study and research.
+- **You must** pass on the license, or its link, and this credit line with every copy, changed or not:
+  `Required Notice: Copyright 2026 doramelech (https://github.com/doramelech/glide)`
+- **You may not** use it commercially. To ask for permission, [open an issue](https://github.com/doramelech/glide/issues).
+- It comes as is, without any warranty.
+
+What Glide is built on has its own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
