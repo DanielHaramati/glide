@@ -1,4 +1,4 @@
-"""The phone. This is the PC's side of the Glide app for Android (phone/): it sends the screen there and takes words, touches and keys back.
+"""The phone. This is the PC's side of the Glide apps for Android (phone/) and iPhone (phone/web/, through web.py): it sends the screen there and takes words, touches and keys back.
 
 Everything goes through one encrypted connection (TLS). A phone is let in only after typing a code that is shown on this PC, once; from then on
 it knows this PC's key and this PC knows the phone's secret (only its hash is kept). Only addresses from home networks and Tailscale are answered.
@@ -10,6 +10,7 @@ from . import desktop as D
 from .dormant import BIGGEST, PORT, Hello, Keys, addresses, ensure, near, read
 from .log import log as note_down, oops
 from .speech import BLOCK, Listener
+from .web import Web
 
 LETTERS, CODE_LIFE, TRIES, ROUNDS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", 180, 5, 200_000
 
@@ -228,7 +229,7 @@ class Phone:
     def __init__(self, cfg, agent, stt, desk, ui, keys=None, host="0.0.0.0", grab=None, sounds=None):
         self.cfg, self.agent, self.desk, self.ui, self.keys, self.host, self.grab = cfg, agent, desk, ui, keys or Keys(), host, grab
         self.sounds = sounds or self._sounds
-        self.ear = Ear(stt, agent, desk, self.tell); self.ear.start(); self.loop, self.now, self.code, self.port = None, None, None, 0; self.camera = ThreadPoolExecutor(1, "phone-camera"); self.doing, self.at_door, self.lock = "idle", 0, threading.Lock()
+        self.ear = Ear(stt, agent, desk, self.tell); self.ear.start(); self.loop, self.now, self.code, self.port, self.web_port = None, None, None, 0, 0; self.camera = ThreadPoolExecutor(1, "phone-camera"); self.doing, self.at_door, self.lock = "idle", 0, threading.Lock()
     def _sounds(self, *a):
         from .sound import Stream           # only when a phone wants to hear something
         return Stream(*a)
@@ -244,12 +245,12 @@ class Phone:
             up, box = threading.Event(), []
             def go():
                 loop = asyncio.SelectorEventLoop(); asyncio.set_event_loop(loop)
-                try: server, udp = loop.run_until_complete(self._open()); self.loop = loop
+                try: server, udp, web = loop.run_until_complete(self._open()); self.loop = loop
                 except Exception as e: box.append(e); loop.close(); return up.set()
                 up.set()
                 try: loop.run_forever()
                 finally:
-                    server.close(); udp and udp.close(); [t.cancel() for t in asyncio.all_tasks(loop)]
+                    server.close(); udp and udp.close(); web and web.close(); [t.cancel() for t in asyncio.all_tasks(loop)]
                     loop.run_until_complete(asyncio.sleep(0.05)); loop.close()
             threading.Thread(target=go, daemon=True, name="phone").start(); up.wait(40)
             if box: note_down("phone: could not start:", box[0]); raise box[0] if isinstance(box[0], OSError) else OSError(str(box[0]))
@@ -258,7 +259,9 @@ class Phone:
         c = self.keys.context(); s = await asyncio.start_server(self._come, self.host, self.cfg.get("phone_port", PORT), ssl=c, ssl_handshake_timeout=8, ssl_shutdown_timeout=2, limit=BIGGEST * 2); self.port = s.sockets[0].getsockname()[1]; udp = None
         try: udp, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: Hello(self), local_addr=(self.host, self.port))
         except OSError as e: note_down("phone: cannot be found by itself, only by address:", e)
-        return s, udp
+        try: web = await Web(self._come).open(self.cfg.get("phone_port", PORT) and self.port + 1); self.web_port = web.port
+        except OSError as e: web = None; note_down("phone: no iPhone app:", e)
+        return s, udp, web
     def stop(self):
         with self.lock: loop, self.loop, self.code = self.loop, None, None
         if loop: self.ear.put("lost"); loop.call_soon_threadsafe(loop.stop)
@@ -294,11 +297,11 @@ class Phone:
     async def _pair(self, m, w):
         c = self.code; nonce = str(m.get("nonce", ""))
         if not c or time.monotonic() > c[1] or c[2] <= 0 or len(nonce) < 16: return None
-        c[2] -= 1; loop = asyncio.get_running_loop()        # counted before the slow sum, so many at once do not get more tries
-        if not hmac.compare_digest(await loop.run_in_executor(None, proof, c[0], "phone", self.keys.fp, nonce), str(m.get("proof", ""))): return None
+        fp = getattr(w, "key", self.keys.fp); c[2] -= 1; loop = asyncio.get_running_loop()        # counted before the slow sum, so many at once do not get more tries
+        if not hmac.compare_digest(await loop.run_in_executor(None, proof, c[0], "phone", fp, nonce), str(m.get("proof", ""))): return None
         if self.code is not c: return None                    # somebody else was quicker with it
         self.code = None; name = " ".join(str(m.get("name") or "Phone").split())[:40]; i, token = self.keys.add(name)
-        t = json.dumps({"t": "paired", "id": i, "token": token, "proof": await loop.run_in_executor(None, proof, c[0], "pc", self.keys.fp, nonce)}).encode(); w.write(struct.pack(">IB", len(t) + 1, 74) + t); self.ui("paired", text=name); return name
+        t = json.dumps({"t": "paired", "id": i, "token": token, "proof": await loop.run_in_executor(None, proof, c[0], "pc", fp, nonce)}).encode(); w.write(struct.pack(">IB", len(t) + 1, 74) + t); self.ui("paired", text=name); return name
     def _awake(self, on):
         """The PC must not fall asleep under the phone's fingers. Always from this one thread."""
         D.k32.SetThreadExecutionState(0x80000003 if on else 0x80000000)

@@ -2,11 +2,11 @@
 
 **[מדריך התקנה וחיבור בעברית](GUIDE.he.md)**
 
-A voice assistant for Windows that operates the PC for you. Say what you want in Hebrew or English, and Claude looks at the screen, clicks, types and uses shortcuts until it is done. There is also an Android app to see, hear and control the PC from a phone.
+A voice assistant for Windows that operates the PC for you. Say what you want in Hebrew or English, and Claude looks at the screen, clicks, types and uses shortcuts until it is done. There are also apps for Android and iPhone to see, hear and control the PC from a phone.
 
 > A personal prototype. It really moves the mouse and types on your PC, so watch it the first few times.
 
-[Install on the PC](#install-on-the-pc) · [Connect a phone](#connect-a-phone) · [Problems](#problems) · [Privacy](#privacy)
+[Install on the PC](#install-on-the-pc) · [Connect a phone](#connect-a-phone) · [iPhone](#iphone) · [Problems](#problems) · [Privacy](#privacy)
 
 ## What it does
 
@@ -99,7 +99,7 @@ With **Hears all**, everything the microphone hears is sent to Claude as text an
 
 ## Connect a phone
 
-Works with Android 8 and later.
+This is for Android 8 and later. For an iPhone, see [below](#iphone).
 
 1. **Install the app.** On the phone, open the [latest release](https://github.com/doramelech/glide/releases/latest), download `Glide.apk` and open it. Android asks once to allow installing apps from there.
 2. **Same network.** Connect the phone to the same Wi-Fi as the PC.
@@ -124,6 +124,25 @@ To remove both again: `netsh advfirewall firewall delete rule name="Glide phone"
 3. From then on it works anywhere while Tailscale is on.
 
 To pair while you are away, type the PC's Tailscale address (it starts with `100.`) into **PC address** in the app. Never open port 47800 to the internet in your router.
+
+### iPhone
+
+The iPhone version is a web app that your own PC serves, so there is nothing in the App Store. It needs iOS 16.4 or later and Tailscale, also at home: Safari gives out the microphone only over a connection with a real certificate, and Tailscale provides one. No firewall rule is needed.
+
+1. Install [Tailscale](https://tailscale.com/download) on the PC and on the iPhone, and sign in to the same account on both.
+2. On the PC, run this once. The first time it may show a link where you allow HTTPS for your account. It then prints the address of your PC, like `https://my-pc.tail1234.ts.net`, and keeps working after a restart.
+
+   ```powershell
+   tailscale serve --bg 47801
+   ```
+
+3. On the PC, click the Glide icon and press **Phone**. This lets phones in and shows a code.
+4. Open the address in Safari on the iPhone, press **Share**, then **Add to Home Screen**.
+5. Open Glide from the Home Screen, type the code and press **Connect**. If the code has run out, press **Phone** again.
+
+Only devices in your own Tailscale network can open the address. Do not use `tailscale funnel`, which would open it to the internet; Glide refuses that anyway. The name of the PC in the address appears in public certificate lists, so rename the PC in Tailscale first if its name is private. To stop: `tailscale serve reset`.
+
+What an iPhone does differently: Glide disconnects as soon as you leave the app, the PC's sound starts only after a tap, and holding a finger down shows a ring instead of a buzz.
 
 ### Wake Glide from the phone
 
@@ -171,6 +190,7 @@ Now **Wake Glide** in the app starts Glide, and **More > Make Glide dormant** cl
 | `glide/safety.py`, `chats.py` | What needs a yes, and the check for the right person |
 | `glide/overlay.py`, `show.py`, `rig.py`, `gl.py` | The icon and everything drawn |
 | `glide/remote.py`, `dormant.py`, `sound.py` | The PC's side of the phone app |
+| `glide/web.py`, `phone/web/` | The iPhone's web app and its way in, port 47801 on this PC only |
 | `phone/` | The Android app, plain Java without libraries |
 
 The tests use a pretend mouse and a pretend Claude, so nothing on your desktop is touched. The phone tests also need a JDK.

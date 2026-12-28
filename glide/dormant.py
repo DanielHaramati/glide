@@ -7,6 +7,7 @@ import asyncio, ctypes, hashlib, hmac, ipaddress, json, os, secrets, shutil, soc
 from pathlib import Path
 from . import config
 from .config import ROOT
+from .web import Web
 
 PORT, BIGGEST = 47800, 64 * 1024         # BIGGEST: longest message a phone may send
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
@@ -94,7 +95,7 @@ class Door:
     """The port, only while Glide is closed."""
     def __init__(self, keys=None, host="0.0.0.0", port=None, start=lambda: spawn("glide"), running=lambda: held(GLIDE), allowed=None):
         self.make_keys, self.host, self.want_port, self.start, self.running = keys or Keys, host, port, start, running; self.allowed = allowed or (lambda: config.load())
-        self.keys = self.server = self.udp = self.child = None; self.port, self.at_door, self.inside, self.trouble, self.waking = 0, 0, set(), "", False
+        self.keys = self.server = self.udp = self.web = self.child = None; self.port, self.at_door, self.inside, self.trouble, self.waking = 0, 0, set(), "", False
     def busy(self):
         """Is Glide there, or on its way? Then the port is its own."""
         if self.child and self.child.poll() is not None: self.child = None
@@ -113,9 +114,11 @@ class Door:
         self.server = await asyncio.start_server(self.come, self.host, port, ssl=self.keys.context(), ssl_handshake_timeout=8, ssl_shutdown_timeout=2, limit=BIGGEST * 2); self.port = self.server.sockets[0].getsockname()[1]
         try: self.udp, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: Hello(self), local_addr=(self.host, self.port))
         except OSError as e: note("cannot be found by itself, only by address:", e)
+        try: self.web = await Web(self.come).open(port and self.port + 1)
+        except OSError as e: note("no iPhone app:", e)
         note("waiting on port", self.port)
     def close(self):
-        s, u, self.server, self.udp = self.server, self.udp, None, None; s and s.close(); u and u.close(); [w.transport.abort() for w in list(self.inside)]
+        s, u, h, self.server, self.udp, self.web = self.server, self.udp, self.web, None, None, None; s and s.close(); u and u.close(); h and h.close(); [w.transport.abort() for w in list(self.inside)]
     async def come(self, r, w):
         ip = (w.get_extra_info("peername") or ("",))[0]
         if not near(ip) or self.at_door >= 6 or len(self.inside) >= 12: return w.transport.abort()
