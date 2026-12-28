@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+// No libraries at all, so it builds offline: gradle --offline assembleRelease
+android {
+    namespace 'com.glide.phone'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.glide.phone"
+        minSdk 26
+        targetSdk 34
+        versionCode 3
+        versionName "1.2"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug   // a build to install by hand; use a key of your own to hand it out
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}

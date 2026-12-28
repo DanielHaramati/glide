@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold the app's icon: "Wake Glide". Dragged from there onto the home screen it is a button of its own. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="wake"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/wake"
+        android:shortcutLongLabel="@string/wake">
+        <intent
+            android:action="com.glide.phone.WAKE"
+            android:targetPackage="com.glide.phone"
+            android:targetClass="com.glide.phone.MainActivity" />
+    </shortcut>
+</shortcuts>

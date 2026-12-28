@@ -1,0 +1,24 @@
+# Private: never commit these
+phone-keys/
+settings.json
+usage.json
+glide.log
+logs/
+*.pem
+*.key
+*.jks
+*.keystore
+.env*
+
+# Made on this PC
+.venv/
+__pycache__/
+.pytest_cache/
+brain-cwd/
+*.lnk
+*.tmp
+phone/.gradle/
+phone/build/
+phone/app/build/
+phone/local.properties
+*.apk
