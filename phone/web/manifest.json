@@ -1,0 +1,1 @@
+{"name": "Glide", "short_name": "Glide", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#160a1c", "theme_color": "#160a1c", "icons": [{"src": "/icon.png", "sizes": "180x180", "type": "image/png"}]}
