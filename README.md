@@ -39,7 +39,7 @@ git clone https://github.com/doramelech/glide.git
 cd glide
 ```
 
-Without Git: press **Code**, then **Download ZIP** at the top of this page, unpack it and open PowerShell in that folder. While the repository is private, only people who were given access can download it.
+Without Git: press **Code**, then **Download ZIP** at the top of this page, unpack it and open PowerShell in that folder.
 
 ### 3. Install Claude Code and sign in
 
