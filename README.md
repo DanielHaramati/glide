@@ -1,93 +1,168 @@
 # Glide
 
+**[מדריך התקנה וחיבור בעברית](GUIDE.he.md)**
+
 A voice assistant for Windows that operates the PC for you. Say what you want in Hebrew or English, and Claude looks at the screen, clicks, types and uses shortcuts until it is done. There is also an Android app to see, hear and control the PC from a phone.
 
 > A personal prototype. It really moves the mouse and types on your PC, so watch it the first few times.
 
+[Install on the PC](#install-on-the-pc) · [Connect a phone](#connect-a-phone) · [Problems](#problems) · [Privacy](#privacy)
+
 ## What it does
 
 - **Always listening.** Speech becomes text on your own PC (Whisper), and it can start while you are still talking.
-- **Works in any program.** It uses the buttons Windows publishes, a screenshot, and the keyboard first.
+- **Works in most programs.** It uses the buttons Windows publishes, a screenshot, and the keyboard first.
 - **Quick things need no AI.** "Open Spotify", "press Ctrl S" and "go back to Discord" happen at once.
 - **Long jobs.** It keeps a checklist, notices when it is going in circles, and hands hard jobs to a stronger model.
 - **Asks only when it matters:** paying, deleting for good, or running something in a terminal. It does not ask before sending a message, but it first checks that the open chat belongs to the person you named.
 - **Dictation**, notes drawn beside things on the screen, and drawing in Paint.
 - **Phone app:** the live screen and sound of the PC, touch, typing, a talk button, and waking Glide while it is closed.
 
-## What you need
+## Install on the PC
 
-- Windows 10 or 11 and Python 3.13
-- [Claude Code](https://code.claude.com/docs) installed with npm and signed in with your own Claude plan. Glide uses that sign-in, so there is no API key to enter.
-- An NVIDIA card with the CUDA 12 libraries for Hebrew and for speed. Without one it uses the processor and only the small speech model.
-- For the phone app: [Git for Windows](https://git-scm.com/) (its `openssl` makes your PC's key), JDK 17, the Android SDK and Gradle 8.9
+### 1. What you need first
 
-## Set up
+| What | Why |
+|---|---|
+| Windows 10 or 11 and a microphone | |
+| A paid Claude plan (Pro or higher) | Glide works through your own Claude sign-in. There is no API key to enter |
+| [Python 3.13](https://www.python.org/downloads/windows/) | Runs Glide |
+| [Git for Windows](https://git-scm.com/downloads/win) | Downloads Glide, and makes the key for the phone connection |
+| An NVIDIA card (recommended) | Needed for Hebrew, and makes speech faster. See [step 5](#5-hebrew-and-speed-nvidia-cards) |
+
+### 2. Download Glide
+
+Open PowerShell in the folder where you want it:
+
+```powershell
+git clone https://github.com/doramelech/glide.git
+cd glide
+```
+
+Without Git: press **Code**, then **Download ZIP** at the top of this page, unpack it and open PowerShell in that folder. While the repository is private, only people who were given access can download it.
+
+### 3. Install Claude Code and sign in
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+Close PowerShell, open it again in the `glide` folder, and sign in:
+
+```powershell
+claude auth login
+```
+
+### 4. Install Glide's parts
 
 ```powershell
 py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Glide loads the speech models offline, so download them once:
+Glide loads the speech models offline, so download them once. The first is about 0.5 GB. The second is for Hebrew, about 1.6 GB, and only works with an NVIDIA card.
 
 ```powershell
 .venv\Scripts\hf.exe download Systran/faster-whisper-small
 .venv\Scripts\hf.exe download ivrit-ai/whisper-large-v3-turbo-ct2
 ```
 
-Sign in to Claude, then start Glide:
+### 5. Hebrew and speed: NVIDIA cards
 
-```powershell
-claude.cmd auth login
-& ".\Start Glide.bat"
-```
+Skip this without an NVIDIA card. Glide then uses the processor and only the small model, which is weak in Hebrew.
 
-An icon appears at the top of the screen. Click it for the settings.
+Speech needs cuBLAS for CUDA 12 and cuDNN 9. [faster-whisper's page](https://github.com/SYSTRAN/faster-whisper#gpu) lists the ways to get them. If you already have a program with PyTorch for CUDA 12, such as ComfyUI, its `torch\lib` folder has them too.
 
-## Settings
-
-Everything has a default in [glide/config.py](glide/config.py). What you change is kept in `settings.json`, which is created by itself and stays on your PC. For example:
+If Windows does not find them by itself, make a file named `settings.json` in the `glide` folder with the folder that holds `cublas64_12.dll`. Write every `\` twice:
 
 ```json
 {
-  "listen_mode": "name",
   "cuda_dirs": ["C:\\path\\to\\torch\\lib"]
 }
 ```
 
-| `listen_mode` | What counts as a request |
-|---|---|
-| `all` (default) | Everything you say |
-| `smart` | Claude decides whether you meant it |
-| `name` | Only after "Claude" or "Glide" |
+### 6. Start it
 
-In `all` mode everything the microphone hears is sent to Claude as text and counts towards your plan. Use `name` when other people are around.
+Double-click **Start Glide.bat**. An icon appears at the top of the screen. When it says **Ready**, try "open Notepad".
 
-## The phone app
+Click the icon for the settings. The first thing to choose is what counts as a request:
 
-Build it in the `phone` folder, with `ANDROID_HOME` pointing to your Android SDK:
+| Button | In `settings.json` | What counts as a request |
+|---|---|---|
+| Hears all (default) | `all` | Everything you say |
+| Smart | `smart` | Claude decides whether you meant it |
+| Name only | `name` | Only after "Claude" or "Glide" |
+
+With **Hears all**, everything the microphone hears is sent to Claude as text and counts towards your plan. Use **Name only** when other people are around.
+
+**Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. Press the button to switch. To stop it at any time, say "stop" or press Esc twice.
+
+## Connect a phone
+
+Works with Android 8 and later.
+
+1. **Install the app.** On the phone, open the [latest release](https://github.com/doramelech/glide/releases/latest), download `Glide.apk` and open it. Android asks once to allow installing apps from there.
+2. **Same network.** Connect the phone to the same Wi-Fi as the PC.
+3. **Get a code.** On the PC, click the Glide icon and press **Phone**. If Windows asks about the firewall, allow private networks. An 8 character code appears and works for 3 minutes.
+4. **Type the code** into the app and press **Connect**.
+
+That is all. The phone stays paired, and connects by itself whenever you open the app.
+
+**If the phone does not find the PC,** the firewall is the usual reason. Open PowerShell **as administrator** and allow only your own network and Tailscale:
 
 ```powershell
-gradle assembleRelease
+netsh advfirewall firewall add rule name="Glide phone" dir=in action=allow protocol=TCP localport=47800 remoteip=localsubnet,100.64.0.0/10
+netsh advfirewall firewall add rule name="Glide phone" dir=in action=allow protocol=UDP localport=47800 remoteip=localsubnet,100.64.0.0/10
 ```
 
-Install `app/build/outputs/apk/release/app-release.apk`, choose **Phone** in the icon's panel, and type the code it shows into the app. The build is signed with your own debug key.
+To remove both again: `netsh advfirewall firewall delete rule name="Glide phone"`.
 
-- Away from home both devices need [Tailscale](https://tailscale.com/). Never open port 47800 to the internet.
-- Windows' firewall may block the phone until you allow Python on that port.
-- `startup.ps1` makes a tiny program start with Windows, so the phone can wake Glide while it is closed. `startup.ps1 -Off` removes it.
+### Away from home
+
+1. Install [Tailscale](https://tailscale.com/download) on the PC and on the phone, and sign in to the same account on both.
+2. Open the Glide app once at home, so that it learns the PC's Tailscale address.
+3. From then on it works anywhere while Tailscale is on.
+
+To pair while you are away, type the PC's Tailscale address (it starts with `100.`) into **PC address** in the app. Never open port 47800 to the internet in your router.
+
+### Wake Glide from the phone
+
+This starts a very small program with Windows. It waits for your phone while Glide is closed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File startup.ps1
+```
+
+Now **Wake Glide** in the app starts Glide, and **More > Make Glide dormant** closes it. The PC must be on and signed in to Windows. `startup.ps1 -Off` in the same command removes it.
+
+## Problems
+
+| What you see | What to do |
+|---|---|
+| "Sign in to Claude first" | Run `claude auth login`. Glide goes on by itself |
+| "Claude Code is not installed" | Open a new PowerShell and check `claude --version`, then start Glide again |
+| "Could not start", with the name of a model | Run the two `hf.exe download` lines from step 4 |
+| "GPU speech unavailable, using the processor" | The CUDA files were not found. See step 5 |
+| It does not hear you | Click the icon and check **Mic on**, and the microphone chosen in Windows' sound settings |
+| It cannot click in one program | That program runs as administrator. Run it normally |
+| "I can't find your PC" on the phone | Same Wi-Fi? Otherwise add the firewall rules above |
+| "That code is wrong or has run out" | Press **Phone** on the PC again for a new code |
+| "Git for Windows is needed once" | Install it, then press **Phone** again |
+
+`glide.log` in Glide's folder shows what was heard and done. It holds your own words, so do not post it anywhere.
 
 ## Privacy
 
 - Sound from the microphone is turned into text on your PC. It is not saved or sent to Claude.
 - Claude gets the text, screenshots of the main screen and the names of buttons and windows. Known password managers are painted black, and Glide refuses to type into password fields.
 - The phone connection is encrypted. The phone accepts only your PC's key, pairing needs a one-time code, and only home networks and Tailscale get an answer.
-- `phone-keys/`, `settings.json`, `glide.log` and `logs/` are private and listed in `.gitignore`. The logs contain what you said, so do not share them. To switch them off, set `"log": false`.
+- `phone-keys/`, `settings.json`, `glide.log` and `logs/` are private and listed in `.gitignore`. To switch the logs off, set `"log": false` in `settings.json`.
 
-## Where things are
+## For developers
 
 | File | What it does |
 |---|---|
+| `glide/config.py` | Every setting and its default |
 | `glide/speech.py` | Microphone and speech to text |
 | `glide/intent.py` | Its name, instant commands, dictation, stop |
 | `glide/agent.py`, `job.py` | Running tasks, checklists, long jobs |
@@ -98,11 +173,15 @@ Install `app/build/outputs/apk/release/app-release.apk`, choose **Phone** in the
 | `glide/remote.py`, `dormant.py`, `sound.py` | The PC's side of the phone app |
 | `phone/` | The Android app, plain Java without libraries |
 
-## Tests
+The tests use a pretend mouse and a pretend Claude, so nothing on your desktop is touched. The phone tests also need a JDK.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .venv\Scripts\python.exe -m pytest -q tests
 ```
 
-They use a pretend mouse and a pretend Claude, so nothing on your desktop is touched. The phone tests also need a JDK.
+To build the phone app yourself you need JDK 17 or later, the Android SDK (with `ANDROID_HOME` pointing to it) and Gradle 8.9. Run this in `phone/`. The app lands in `app/build/outputs/apk/release/`, signed with your own debug key, so remove an app from the release page first.
+
+```powershell
+gradle assembleRelease
+```
