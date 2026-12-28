@@ -203,6 +203,11 @@ powershell -ExecutionPolicy Bypass -File startup.ps1
 - החיבור לטלפון מוצפן, והצימוד דורש קוד חד-פעמי.
 - &rlm;`phone-keys`, `settings.json`, `glide.log` ו-`logs` הם פרטיים, ו-git מתעלם מהם.
 
+## תורמים
+
+- &rlm;[doramelech](https://github.com/doramelech): התוכנה עצמה, ל-Windows ולאנדרואיד
+- &rlm;[Daniel Haramati](https://github.com/DanielHaramati): האפליקציה לאייפון
+
 ## רישיון
 
 הרישיון הוא [PolyForm Noncommercial 1.0.0](LICENSE.md). זה תקציר, והנוסח המלא באנגלית הוא הקובע:

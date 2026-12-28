@@ -18,6 +18,6 @@ Glide's own license is in [LICENSE.md](LICENSE.md).
 | [ivrit-ai/whisper-large-v3-turbo-ct2](https://huggingface.co/ivrit-ai/whisper-large-v3-turbo-ct2) Hebrew speech model | Apache-2.0 |
 | [Claude Code](https://code.claude.com/docs) | Anthropic's own terms |
 
-The packages above bring in smaller ones of their own. The Android app uses no libraries.
+The packages above bring in smaller ones of their own. The Android and iPhone apps use no libraries.
 
 Glide is an independent project. It is not made or endorsed by Anthropic.

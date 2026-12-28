@@ -206,6 +206,11 @@ To build the phone app yourself you need JDK 17 or later, the Android SDK (with 
 gradle assembleRelease
 ```
 
+## Contributors
+
+- [doramelech](https://github.com/doramelech): Glide itself, for Windows and Android
+- [Daniel Haramati](https://github.com/DanielHaramati): the iPhone app
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). In short, and the full text is what counts:
