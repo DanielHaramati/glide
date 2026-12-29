@@ -97,7 +97,7 @@ With **Hears all**, everything the microphone hears is sent to Claude as text an
 
 The first row under **Settings** is the language you speak: **Auto detect** (default), **English** or **עברית**. If you use only one, choose it: Glide then never mistakes it for the other. In `settings.json` it is `language`: `auto`, `en` or `he`. The iPhone app has the same choice above the talk button.
 
-**Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. The button for it is under **Settings** too. To stop it at any time, say "stop" or press Esc twice.
+With **Auto** (default) Glide works by itself and asks only before risky steps. **Ask first** makes it ask before every step. The button for it is under **Settings** too. To stop it at any time, say "stop" or press Esc twice.
 
 ### Voice shortcuts
 
