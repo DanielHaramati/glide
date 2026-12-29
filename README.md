@@ -85,19 +85,19 @@ If Windows does not find them by itself, make a file named `settings.json` in th
 
 Double-click **Start Glide.bat**. An icon appears at the top of the screen. When it says **Ready**, try "open Notepad".
 
-Click the icon for the settings. The first thing to choose is what counts as a request:
+Click the icon for the main buttons: what counts as a request, the microphone and **Stop**. Everything else is under **Settings** there. The first thing to choose is what counts as a request:
 
 | Button | In `settings.json` | What counts as a request |
 |---|---|---|
-| Hears all (default) | `all` | Everything you say |
-| Smart | `smart` | Claude decides whether you meant it |
 | Name only | `name` | Only after "Claude" or "Glide" |
+| Smart | `smart` | Claude decides whether you meant it |
+| Hears all (default) | `all` | Everything you say |
 
 With **Hears all**, everything the microphone hears is sent to Claude as text and counts towards your plan. Use **Name only** when other people are around.
 
-The first row of buttons is the language you speak: **Auto detect** (default), **English** or **עברית**. If you use only one, choose it: Glide then never mistakes it for the other. In `settings.json` it is `language`: `auto`, `en` or `he`. The iPhone app has the same choice above the talk button.
+The first row under **Settings** is the language you speak: **Auto detect** (default), **English** or **עברית**. If you use only one, choose it: Glide then never mistakes it for the other. In `settings.json` it is `language`: `auto`, `en` or `he`. The iPhone app has the same choice above the talk button.
 
-**Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. Press the button to switch. To stop it at any time, say "stop" or press Esc twice.
+**Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. The button for it is under **Settings** too. To stop it at any time, say "stop" or press Esc twice.
 
 ### Voice shortcuts
 
@@ -126,7 +126,7 @@ This is for Android 8 and later. For an iPhone, see [below](#iphone).
 
 1. **Install the app.** On the phone, open the [latest release](https://github.com/doramelech/glide/releases/latest), download `Glide.apk` and open it. Android asks once to allow installing apps from there.
 2. **Same network.** Connect the phone to the same Wi-Fi as the PC.
-3. **Get a code.** On the PC, click the Glide icon and press **Phone**. If Windows asks about the firewall, allow private networks. An 8 character code appears and works for 3 minutes.
+3. **Get a code.** On the PC, click the Glide icon, open **Settings** and press **Phone**. If Windows asks about the firewall, allow private networks. An 8 character code appears and works for 3 minutes.
 4. **Type the code** into the app and press **Connect**.
 
 That is all. The phone stays paired, and connects by itself whenever you open the app.
@@ -159,7 +159,7 @@ The iPhone version is a web app that your own PC serves, so there is nothing in 
    tailscale serve --bg 47801
    ```
 
-3. On the PC, click the Glide icon and press **Phone**. This lets phones in and shows a code.
+3. On the PC, click the Glide icon, open **Settings** and press **Phone**. This lets phones in and shows a code.
 4. Open the address in Safari on the iPhone, press **Share**, then **Add to Home Screen**.
 5. Open Glide from the Home Screen, type the code and press **Connect**. If the code has run out, press **Phone** again.
 

@@ -160,7 +160,7 @@ class Bar:
     def release(self, n, _e):
         q = self.show; was, q.down, dragged = q.down, None, self.moved; self.grab = None; self.moved = False; q.ax.f = q.ay.f = 2.0
         if dragged or n != was: return
-        do = {"halt": self.halt, "yes": lambda: self.answer(True), "no": lambda: self.answer(False), "mic": self.mic, "ears": self.ears, "mode": self.mode, "sleep": self.sleep, "stop": self.stop, "quit": self.quit, "debug": self.debug, "share": self.share, "phone": self.pair, "auto": lambda: self.tongue("auto"), "en": lambda: self.tongue("en"), "he": lambda: self.tongue("he")}.get(n)
+        do = {"halt": self.halt, "yes": lambda: self.answer(True), "no": lambda: self.answer(False), "mic": self.mic, "name": lambda: self.ears("name"), "smart": lambda: self.ears("smart"), "all": lambda: self.ears("all"), "more": q.settings, "mode": self.mode, "sleep": self.sleep, "stop": self.stop, "quit": self.quit, "debug": self.debug, "share": self.share, "phone": self.pair, "auto": lambda: self.tongue("auto"), "en": lambda: self.tongue("en"), "he": lambda: self.tongue("he")}.get(n)
         if do: do()
         elif n in ("icon", "box") and q.asleep: self.agent and self.agent.wake()
         elif n == "box" and q.text and not q.kind: q.text = ""       # click an answer to dismiss it
@@ -177,8 +177,9 @@ class Bar:
     def answer(self, v):
         if self.agent and self.show.kind == "yesno": self.agent.reply(v)
     def mode(self): self.cfg["auto"] = not self.cfg["auto"]; config.save(self.cfg); self.show.redo()
-    def ears(self):
-        m = ["all", "smart", "name"]; new = m[(m.index(self.cfg["listen_mode"]) + 1) % 3]; self.cfg["listen_mode"] = new; config.save(self.cfg); self.show.redo()
+    def ears(self, new):
+        """What counts as a request: all, smart or name."""
+        self.cfg["listen_mode"] = new; config.save(self.cfg); self.show.redo()
         if self.agent: self.agent.listen(new)
     def tongue(self, new):
         """Which language they speak; the next sentence is already heard that way."""

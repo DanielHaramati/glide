@@ -50,11 +50,29 @@ def test_notes_close_and_expire(st):
 def test_steps_aside_and_returns(st):
     st.tasks.append(types.SimpleNamespace(id=1)); old = (st.s.ax.to, st.s.ay.to); st.on("dodge", y=10); st.run(1); assert st.s.up and st.s.ay.x > 900; st.tasks.clear(); st.on("done", task=1); st.run(3); assert (st.s.ax.to, st.s.ay.to) == old
 def test_choosing_a_language(st, monkeypatch):
-    from glide import overlay as O; saved = []; monkeypatch.setattr(O.config, "save", lambda c: saved.append(c["language"])); told = []; b = types.SimpleNamespace(cfg=st.s.cfg, show=st.s, phone=types.SimpleNamespace(tell=told.append)); st.s.panel = True; st.run(1)
+    from glide import overlay as O; saved = []; monkeypatch.setattr(O.config, "save", lambda c: saved.append(c["language"])); told = []; b = types.SimpleNamespace(cfg=st.s.cfg, show=st.s, phone=types.SimpleNamespace(tell=told.append)); st.s.panel = True; st.run(1); st.s.settings()
     on = lambda: [q[0] for q in st.s.cur["buttons"] if q[0] in ("auto", "en", "he") and q[3]]; assert on() == ["auto"]
     for n in ("he", "en", "auto"): O.Bar.tongue(b, n); assert on() == [n]
     assert saved == ["he", "en", "auto"] and [m["v"] for m in told] == saved
     for _n, r, _k in st.s.touch(): assert 0 <= r.left() and r.right() <= W and 0 <= r.top() and r.bottom() <= H
 def test_every_panel_button_has_an_action(st):
-    import inspect; from glide.overlay import Bar; src = inspect.getsource(Bar.release); st.s.panel = True; st.run(1)
+    import inspect; from glide.overlay import Bar; src = inspect.getsource(Bar.release); st.s.panel = True; st.run(1); st.s.settings(); st.run(1)
     for n in st.names(): assert f'"{n}"' in src or n == "field"
+MAIN = ["icon", "box", "field", "name", "smart", "all", "mic", "stop", "more"]
+def test_only_the_main_buttons_until_the_settings_are_opened(st):
+    st.s.panel = True; st.run(1); small = st.s.cur["h"]; at = {n: r for n, r, _ in st.s.touch()}; assert st.names() == MAIN
+    st.s.settings(); st.run(1); assert st.names()[:9] == MAIN and {"auto", "en", "he", "mode", "phone", "share", "sleep", "debug", "quit"} == set(st.names()[9:]); assert all(r == at[n] for n, r, _ in st.s.touch() if n in MAIN[2:])
+    st.s.settings(); st.run(1); assert st.names() == MAIN and st.s.cur["h"] == small == round(st.s.bh.x)
+    st.s.settings(); st.run(.1); st.s.panel = False; st.run(1); assert st.names() == ["icon"]; st.s.panel = True; st.run(1); assert st.names() == MAIN; st.s.panel = False; st.run(1); st.s.settings(); assert not st.s.more
+@pytest.mark.parametrize("low", [False, True])
+def test_the_open_settings_stay_inside_the_window(st, low):
+    if low: st.s.ay.to = 976; st.run(2); assert st.s.up
+    st.s.panel = True; st.run(1); st.s.settings()
+    for _ in range(40):
+        st.run(.03)
+        for _n, r, _k in st.s.touch(): assert 0 <= r.left() and r.right() <= W and 0 <= r.top() and r.bottom() <= H
+        assert 0 <= st.s.top() and st.s.top() + st.s.bh.x <= H
+def test_hearing_mode_is_chosen_directly(st, monkeypatch):
+    from glide import overlay as O; saved = []; monkeypatch.setattr(O.config, "save", lambda c: saved.append(c["listen_mode"])); told = []; b = types.SimpleNamespace(cfg=st.s.cfg, show=st.s, agent=types.SimpleNamespace(listen=told.append)); keep = st.s.agent; st.s.panel = True; st.run(1)
+    for n in ("name", "smart", "all"): O.Bar.ears(b, n); assert [q[0] for q in st.s.cur["buttons"] if q[0] in ("name", "smart", "all") and q[3]] == [n]
+    assert saved == told == ["name", "smart", "all"]

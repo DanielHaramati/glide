@@ -7,7 +7,7 @@ from . import rig
 from .gl import Words, font, _rtl
 from .rig import CORAL, PINK, PLUM, ROSE, Spring, ease, mix, out, turn_to
 
-W, H, S = 560, 480, 36          # the small window at the top; half the icon's size
+W, H, S = 560, 500, 36          # the small window at the top; half the icon's size
 MID, EDGE = W / 2, 70           # where the icon sits in it
 WHITE = QColor("white")
 def white(a): return QColor(255, 255, 255, round(255 * max(0, min(1, a))))
@@ -120,7 +120,7 @@ class Show:
         self.angle, self.pulse, self.shake, self.off = 0.0, -9.0, -9.0, Spring(0, 2.6, .6)
         # the pill or card
         self.bw, self.bh, self.ba, self.warm = Spring(40, 3.4, .74), Spring(30, 3.4, .8), Spring(0, 4.5, 1), Spring(0, 2.5, 1); self.cur, self.old, self.cut = None, None, 0.0; self.hot, self.over, self.down = {}, None, None
-        self.text, self.kind, self.panel, self.until = "", None, False, 0.0; self.flash = None; self.heard, self.voice, self.titles, self.acts, self.said = -9.0, 0.0, {}, set(), None
+        self.text, self.kind, self.panel, self.until = "", None, False, 0.0; self.more, self.fold = False, Spring(0, 3.4, .9); self.flash = None; self.heard, self.voice, self.titles, self.acts, self.said = -9.0, 0.0, {}, set(), None
         self.field = {"text": "", "at": 0, "focus": False, "since": 0.0}
         # him out on the screen
         self.out, self.x, self.y, self.back = False, Spring(0, 2.3, .78), Spring(0, 2.3, .78), 1.0; self.home_k = Spring(1, 5, 1); self.left_at, self.settled = -9.0, -9.0
@@ -289,6 +289,8 @@ class Show:
             self.cut = now; self.cur = None
             if q: self.cur = self.layout(*q); self.cur["t"] = now
             if self.cur and self.ba.x < .05: self.bw.snap(min(self.cur["w"], 56)); self.bh.snap(min(30, self.cur["h"]))
+        if not self.panel: self.more = False           # the next time it opens small again
+        self.fold.to = 1 if self.more else 0; self.fold.step(dt)
         if self.cur: self.bw.to, self.bh.to = self.cur["w"], self.cur["h"]
         self.ba.to = 1 if self.cur else 0; self.warm.to = 1 if self.kind else .5 if self.cur and self.cur["kind"] != "pill" else .25 if busy else 0
         for s in (self.bw, self.bh, self.ba): s.step(dt)
@@ -313,22 +315,32 @@ class Show:
             if extra == "text": w = 416; c["field"] = QRectF(-w / 2 + 18, h - 8, w - 36, 38); h += 46
             c.update(w=w, h=h)
         else:
-            w = 404; c.update(w=w, h=254); c["field"] = QRectF(-w / 2 + 18, 24, w - 36, 40); y = 76; mode = {"all": "Hears all", "smart": "Smart", "name": "Name only"}[self.cfg["listen_mode"]]
-            rows = [("mic", "Mic off" if self.muted else "Mic on", not self.muted, "Turn the microphone off or on"), ("ears", mode, True, {"all": "Everything you say is for Claude", "smart": "Claude decides whether you mean it", "name": "Listens only after the name Claude"}[self.cfg["listen_mode"]]),
-                    ("mode", "Auto" if self.cfg["auto"] else "Ask first", self.cfg["auto"], "Acts by itself, asks only before risky things" if self.cfg["auto"] else "Asks before every step"),
-                    ("phone", "Phone", self.linked, "A phone is connected. Press to add another" if self.linked else "Control this PC and talk to me from your phone"),
-                    ("sleep", "Wake up" if self.asleep else "Sleep", False, "Or say: go to sleep. Wake it with its name"), ("debug", "Debug", self.cfg["debug"], "Shows everything I hear and what I do with it"),
-                    ("share", "Share", self.cfg["shared"], "Others see me when you share your whole screen" if self.cfg["shared"] else "Hidden from others when you share your screen"),
-                    ("stop", "Stop", False, "Or say stop, or press Esc twice"), ("quit", "Close", False, "Or say: close yourself")]
-            tongue = self.cfg["language"]; tongues = [("auto", "Auto detect", tongue == "auto", "Works out the language of every sentence"), ("en", "English", tongue == "en", "I only speak English: nothing to guess"), ("he", "עברית", tongue == "he", "I only speak Hebrew: nothing to guess")]
-            for line, some in enumerate((tongues, rows[:4], rows[4:])):
-                b = (w - 36 - 8 * (len(some) - 1)) / len(some)
-                for i, (id_, name, on, hint) in enumerate(some): c["buttons"].append([id_, name, QRectF(-w / 2 + 18 + i * (b + 8), y + line * 42, b, 34), on, hint])
+            ears, tongue, auto = self.cfg["listen_mode"], self.cfg["language"], self.cfg["auto"]; w = 404; y = 76; c["field"] = QRectF(-w / 2 + 18, 24, w - 36, 40)
+            def row(some, high=34):
+                nonlocal y; b = (w - 36 - 8 * (len(some) - 1)) / len(some)
+                for i, (id_, name, on, hint) in enumerate(some): c["buttons"].append([id_, name, QRectF(-w / 2 + 18 + i * (b + 8), y, b, high), on, hint])
+                y += high + 8
+            row([("name", "Name only", ears == "name", "Listens only after the name Claude"), ("smart", "Smart", ears == "smart", "Claude decides whether you mean it"), ("all", "Hears all", ears == "all", "Everything you say is for Claude")])
+            row([("mic", "Mic off" if self.muted else "Mic on", not self.muted, "Turn the microphone off or on"), ("stop", "Stop", False, "Or say stop, or press Esc twice")])
+            row([("more", "Settings", False, "Close the settings" if self.more else "Language, phone, sleep and more")], 30); c["main"] = len(c["buttons"])
+            if self.more:
+                row([("auto", "Auto detect", tongue == "auto", "Works out the language of every sentence"), ("en", "English", tongue == "en", "I only speak English: nothing to guess"), ("he", "עברית", tongue == "he", "I only speak Hebrew: nothing to guess")])
+                row([("mode", "Auto" if auto else "Ask first", auto, "Acts by itself, asks only before risky things" if auto else "Asks before every step"),
+                     ("phone", "Phone", self.linked, "A phone is connected. Press to add another" if self.linked else "Control this PC and talk to me from your phone"),
+                     ("share", "Share", self.cfg["shared"], "Others see me when you share your whole screen" if self.cfg["shared"] else "Hidden from others when you share your screen")])
+                row([("sleep", "Wake up" if self.asleep else "Sleep", False, "Or say: go to sleep. Wake it with its name"), ("debug", "Debug", self.cfg["debug"], "Shows everything I hear and what I do with it"), ("quit", "Close", False, "Or say: close yourself")])
+            c.update(w=w, h=y + 32)
         for b in c["buttons"]: self.hot.setdefault(b[0], Spring(0, 6, .9))
         return c
     def redo(self):
         """The panel's labels changed."""
-        if self.cur and self.cur["kind"] == "panel": self.cur = dict(self.layout("panel", "", ""), t=self.cur["t"])
+        if self.cur and self.cur["kind"] == "panel": c = self.cur; self.cur = dict(self.layout("panel", "", ""), t=c["t"], **({"t2": c["t2"]} if "t2" in c else {}))
+    def settings(self):
+        """Opens the settings under the main buttons, or folds them away. The main buttons stay where they are."""
+        c = self.cur
+        if not c or c["kind"] != "panel": return
+        if self.more: self.old = dict(c, buttons=c["buttons"][c["main"]:], main=0, t2=-9.0, end=self.now); self.old.pop("field")
+        self.more = not self.more; c["t2"] = self.now; self.redo()
     def top(self, h=None):
         """Where the box starts, in the small window."""
         h = self.bh.x if h is None else h; return self.cy - S + 3 - h if self.up else self.cy + S - 3
@@ -352,7 +364,7 @@ class Show:
         if ba > .02 and bh > 34:
             p.save(); p.setClipPath(_round(QRectF(MID - bw / 2, top, bw, bh), 18))
             for q, al, slide in ((self.old, 1 - out((now - self.old["end"]) / .13) if self.old else 0, -4), (cur, ease((now - cur["t"] - .05) / .2) if cur else 0, 6)):
-                if q and q["kind"] != "pill" and al > .01: self._card(p, q, MID, (self.top(q["h"]) if self.up else top) + slide * (1 - al), al * ba, now)
+                if q and q["kind"] != "pill" and al > .01: self._card(p, q, MID, (self.top(q["h"]) if self.up and "t2" not in q else top) + slide * (1 - al), al * ba, now)
             p.restore()
         if cur and cur["kind"] == "pill": self._pill_icon(p, cur, MID, top, ba * ease((now - cur["t"]) / .2), now)
         p.end()
@@ -394,13 +406,15 @@ class Show:
             if n < len(q.text) + 12: cx, cy = q.tip(int(n)); r = 4.6 * (1 - ease((n - len(q.text)) / 12)); e = QRectF(left + cx + (8 if not q.rtl else -8) - r, y + 18 + cy - r, 2 * r, 2 * r); p.setPen(Qt.NoPen); p.setBrush(sunset(e)); p.drawEllipse(e)
         if "field" in c: self._field(p, c["field"].translated(x, y), now)
         for i, (id_, label, r, on, hint) in enumerate(c["buttons"]):
-            h = self.hot[id_].x; k = ease((age - .08 - .025 * i) / .22); r = r.translated(x, y + 7 * (1 - k)); r = r.adjusted(2, 2, -2, -2) if self.down == id_ else r; p.setOpacity(a * k); p.setPen(Qt.NoPen)
+            h = self.hot[id_].x; k = ease((age - .08 - .025 * i) / .22) if i < c.get("main", 99) else ease((now - c["t2"] - .06 - .025 * (i - c["main"])) / .22); r = r.translated(x, y + 7 * (1 - k)); r = r.adjusted(2, 2, -2, -2) if self.down == id_ else r; p.setOpacity(a * k); p.setPen(Qt.NoPen)
             p.setBrush(sunset(r, .92)) if on else p.setBrush(white(.10 + .10 * h)); p.drawRoundedRect(r, 12, 12)
             if on and h > .01: p.setBrush(white(.16 * h)); p.drawRoundedRect(r, 12, 12)
             if not on: p.setBrush(Qt.NoBrush); p.setPen(QPen(white(.12 + .15 * h), 1)); p.drawRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
             p.setFont(self.F13); p.setPen(WHITE); p.drawText(r, Qt.AlignCenter, label)
-        if c["kind"] == "panel":
-            t = next((b[4] for b in c["buttons"] if b[0] == self.over), "Say what you need, or type it here"); p.setOpacity(a * .62 * ease((age - .2) / .2)); p.setFont(font(12)); p.setPen(WHITE); p.drawText(QRectF(x - c["w"] / 2, y + 210, c["w"], 24), Qt.AlignCenter, t)
+            if id_ == "more":           # an arrow that turns over when they are open
+                p.save(); p.translate(r.right() - 18, r.center().y()); p.scale(1, 1 - 2 * max(0, min(1, self.fold.x))); v = QPainterPath(QPointF(-4.5, -2.2)); v.lineTo(0, 2.3); v.lineTo(4.5, -2.2); p.strokePath(v, QPen(white(.7 + .3 * h), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.restore()
+        if c["kind"] == "panel" and "field" in c:
+            t = next((b[4] for b in c["buttons"] if b[0] == self.over), "Say what you need, or type it here"); p.setOpacity(a * .62 * ease((age - .2) / .2)); p.setFont(font(12)); p.setPen(WHITE); p.drawText(QRectF(x - c["w"] / 2, y + (max(24, self.bh.x) if "t2" in c else c["h"]) - 34, c["w"], 24), Qt.AlignCenter, t)
         p.setOpacity(1)
     def _field(self, p, r, now):
         f = self.field; a = p.opacity(); h = 1 if f["focus"] else .4 if self.over == "field" else 0; p.setBrush(QColor(20, 0, 26, 120)); p.setPen(QPen(QBrush(sunset(r)) if f["focus"] else white(.16 + .2 * h), 1.6 if f["focus"] else 1)); p.drawRoundedRect(r, 12, 12); inner = r.adjusted(14, 0, -14, 0)

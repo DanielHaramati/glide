@@ -29,7 +29,7 @@ def test_wake_and_back(door):
     c=Client(door.d,door.hello); assert c.until("ok")["dormant"]; c.send({"t":"wake"}); assert c.until("waking") and wait(lambda: door.starts==2)
 @pytest.mark.parametrize("m,starts",[({"t":"talk","on":True,"held":True},1),({"t":"ask","text":"hi"},1),({"t":"talk","on":False},0),({"t":"click","x":1,"y":1},0),({"t":"view","on":True},0),({"t":"type","text":"x"},0),({"t":"dormant"},0)])
 def test_the_first_version_of_the_app_wakes_it_by_talking(door,m,starts):
-    c=Client(door.d,door.hello); c.until("ok"); c.send(m); time.sleep(.4); assert door.starts==starts
+    c=Client(door.d,door.hello); c.until("ok"); c.send(m); starts or time.sleep(.4); assert wait(lambda: door.starts==starts)
 def test_strangers_wake_nothing(door):
     for m in ({"t":"wake"},dict(door.hello,token="x"),{"t":"hello","id":"nobody","token":""},{"t":"pair","nonce":"a"*32,"proof":"b"},[1],{"t":"hello"}):
         c=Client(door.d,m)

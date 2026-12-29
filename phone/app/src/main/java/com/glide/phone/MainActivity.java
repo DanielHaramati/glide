@@ -561,7 +561,7 @@ public final class MainActivity extends Activity implements ScreenView.Pc, MicBu
         l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER_HORIZONTAL); l.setPadding(px(28), px(40), px(28), px(28));
         ImageView i = new ImageView(this); i.setImageResource(R.mipmap.ic_launcher); l.addView(i, new LinearLayout.LayoutParams(px(88), px(88)));
         TextView t = text("Connect to your PC", 26, Color.WHITE); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); l.addView(t, lay(-2, -2, 0, 0, px(20), 0, 0));
-        TextView h = text("On the PC, click the Glide icon and press Phone. Then type the code it shows.", 16, SOFT); h.setGravity(Gravity.CENTER); h.setLineSpacing(0, 1.15f); l.addView(h, lay(-2, -2, 0, 0, px(8), 0, px(24)));
+        TextView h = text("On the PC, click the Glide icon, open Settings and press Phone. Then type the code it shows.", 16, SOFT); h.setGravity(Gravity.CENTER); h.setLineSpacing(0, 1.15f); l.addView(h, lay(-2, -2, 0, 0, px(8), 0, px(24)));
         code = field("Code"); code.setGravity(Gravity.CENTER); code.setTextSize(24); code.setLetterSpacing(.12f); code.setTypeface(Typeface.MONOSPACE); code.setSingleLine();
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         code.setFilters(new InputFilter[] {new InputFilter.AllCaps(), new InputFilter.LengthFilter(9)}); code.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
