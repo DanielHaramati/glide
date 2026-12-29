@@ -70,6 +70,25 @@ class Transcriber:
         other = []; t = threading.Thread(target=lambda: other.append(self.text(audio, "en", True)), daemon=True); t.start(); main = self.text(audio, lang, True); t.join(2)
         return main, (other[0] if other and other[0].lower().strip(" .!?") != main.lower().strip(" .!?") else "")
 
+def windows_mic():
+    """Which microphone Windows uses now, as its id; "" when there is none. It changes when headphones come and go."""
+    import ctypes as C, comtypes
+    from comtypes import COMMETHOD, GUID, HRESULT, IUnknown
+    global _mics
+    if _mics is None:
+        skip = lambda n: COMMETHOD([], HRESULT, n)          # only holds the place: never called
+        class IDevice(IUnknown): _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}"); _methods_ = [skip("Activate"), skip("OpenPropertyStore"), COMMETHOD([], HRESULT, "GetId", (["out"], C.POINTER(C.c_void_p), "id"))]
+        class IDevices(IUnknown): _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}"); _methods_ = [skip("EnumAudioEndpoints"), COMMETHOD([], HRESULT, "GetDefaultAudioEndpoint", (["in"], C.c_int, "flow"), (["in"], C.c_int, "role"), (["out"], C.POINTER(C.POINTER(IDevice)), "found"))]
+        _mics = IDevices
+    try: comtypes.CoInitializeEx(0); mine = True
+    except OSError: mine = False          # this thread is ready for it already
+    try:
+        try: at = comtypes.CoCreateInstance(GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), _mics).GetDefaultAudioEndpoint(1, 0).GetId()
+        except comtypes.COMError: return ""
+        t = C.wstring_at(at); C.windll.ole32.CoTaskMemFree(C.c_void_p(at)); return t
+    finally: mine and comtypes.CoUninitialize()
+_mics = None
+
 class Listener(threading.Thread):
     """Calls on_partial(id, text) while someone speaks and on_final(id, text) when they stop."""
     def __init__(self, stt, on_partial, on_final, on_level=lambda v: None, mic=None, source=None, quick=lambda t: False, unfinished=lambda t: False, on_alt=lambda uid, t: None, on_error=lambda e: None):
@@ -87,13 +106,36 @@ class Listener(threading.Thread):
             for b in self.source: self._feed(b)
             self._end(); self.jobs.put(None); return
         import sounddevice as sd
+        told = None
+        while not self.stopping:
+            try: self._hear(sd)
+            except Exception as e:              # no microphone, or it was pulled out: look again until there is one
+                if str(e) != told: told = str(e); note_down("microphone:", type(e).__name__, told)
+                time.sleep(self.LOOK)
+            else: told = None
+            if self.held: self._reset()
+            else: self._end()
+            while not self.q.empty(): self.q.get_nowait()
+            if not self.stopping:               # it only learns about new devices when it starts afresh
+                try: sd._terminate()
+                finally: sd._initialize()
+    LOOK = 2            # seconds between looking whether Windows uses another microphone now
+    def _hear(self, sd):
+        """Listens until Windows changes to another microphone, or this one goes quiet for good."""
         def cb(data, n, t, status):
             try: self.q.put_nowait(data[:, 0].copy())
             except queue.Full: pass
-        with sd.InputStream(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", device=self.mic, callback=cb):
+        which = windows_mic() if self.mic is None else None
+        with sd.InputStream(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", device=self.mic, callback=cb) as s:
+            note_down("microphone:", sd.query_devices(s.device, "input")["name"]); came = look = time.monotonic()
             while not self.stopping:
+                now = time.monotonic()
+                if now - look >= self.LOOK:
+                    look = now
+                    if now - came > 4 or which is not None and windows_mic() != which: return
                 try: b = self.q.get(timeout=0.5)
                 except queue.Empty: continue
+                came = time.monotonic()
                 if self.muted or self.held: self._reset(); self.on_level(0.0); continue
                 self._feed(b)
 
