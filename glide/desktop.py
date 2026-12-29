@@ -119,12 +119,10 @@ class NoVeil:       # the window code puts gl.veil here; tests and benches have 
 veil = NoVeil()
 
 def camera():
-    """For taking pictures of the screen; every thread needs its own. mss asks Windows for CAPTUREBLT, which blinks the mouse pointer with every
-    picture. It was for see-through windows before Windows 8; now they are in the picture without it."""
-    import mss
-    from mss.windows import gdi
+    """Takes pictures of the screen. mss asks Windows for CAPTUREBLT, which takes the pointer off the screen for a moment with every picture, so it
+    flickered all the time with a phone connected. See-through windows are in the picture without it too."""
+    import mss, mss.windows.gdi as gdi
     gdi.CAPTUREBLT = 0; return mss.MSS()
-
 def _grab():
     if not hasattr(_tls, "mss"): _tls.mss = camera()
     return _tls.mss.grab({"left": 0, "top": 0, "width": PW, "height": PH})
