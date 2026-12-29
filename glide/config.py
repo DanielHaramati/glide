@@ -30,6 +30,7 @@ DEFAULTS = {
     "live_model": "Systran/faster-whisper-small",
     "hebrew_model": "ivrit-ai/whisper-large-v3-turbo-ct2",
     "custom_instructions": "",
+    "voice_shortcuts": [],          # one sentence that does several things (shortcuts.py). None are built in
 }
 
 def load():

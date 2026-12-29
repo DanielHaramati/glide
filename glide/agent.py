@@ -5,6 +5,7 @@ from datetime import date
 from . import brain as B, chats as C, desktop as D, intent as I, safety as S
 from .config import ROOT
 from .job import Job, PATIENCE, look, tidy, unfinished
+from .shortcuts import Shortcuts
 from .log import log as note_down, oops, show as show_live, task as log_task
 
 class Chat:
@@ -39,6 +40,8 @@ class Agent:
         self.gone = False       # said goodbye: nothing new may start
         self.asleep = False     # told to stop listening: only its name or 'wake up' gets through
         self.apps = apps or I.Apps(D.start_apps(), D.window_of)
+        self.saved = Shortcuts(cfg["voice_shortcuts"]); self.halts = set()        # halts: one for every saved shortcut that is running now
+        for p in self.saved.problems: note_down("settings.json:", p); ui("error", text=p)
         self.lock, self.tasks, self.waiting = threading.RLock(), [], []
         self.early, self.partial, self.mine, self.live, self.judging, self.judged, self.chatter = {}, {}, {}, {}, set(), {}, 0      # chatter: sentences in a row that were not for us
         self.draft, self.known = None, set()        # draft: (whose chat, when) for text that was typed but not sent; known: (name they say, name in the app) that turned out to be the same person
@@ -159,7 +162,7 @@ class Agent:
         a = self.also.get(I.norm(text)); return f" (in the other language it sounds like: {json.dumps(a, ensure_ascii=False)})" if a else ""
     def _known(self, text):
         """Is it something that is understood without Claude?"""
-        c = self._strip(text); return bool(c and (I.is_stop(c) or I.self_order(c) or I.debug_order(c) is not None or I.share_order(c) is not None or I.phone_order(c) or I.shortcut(c) or I.instant(c, self.apps) or self.question and (I.is_yes(c) or I.is_no(c))))
+        c = self._strip(text); return bool(c and (I.is_stop(c) or I.self_order(c) or I.debug_order(c) is not None or I.share_order(c) is not None or I.phone_order(c) or self.saved.find(c) or I.shortcut(c) or I.instant(c, self.apps) or self.question and (I.is_yes(c) or I.is_no(c))))
 
     def _worth_judging(self, uid, text, pause):
         """Each check costs a little of the plan, and a video or a chat never stops: twice per sentence at most before it ends."""
@@ -183,7 +186,7 @@ class Agent:
         prev, self.partial = self.partial.get(uid, ""), {uid: text}
         if uid not in self.began: self.began = {uid: time.monotonic()}
         if self.asleep: return
-        if pause and self.tasks and I.wants_stop(text) and not I.self_order(text) and not I.is_text(self._strip(text)): return self.stop_all()
+        if pause and (self.tasks or self.halts) and I.wants_stop(text) and not I.self_order(text) and not I.is_text(self._strip(text)): return self.stop_all()
         if self.question: return
         stable = text if pause else I.stable_prefix(prev, text)
         who = self._for_me(uid, text)
@@ -213,6 +216,7 @@ class Agent:
             if t:
                 if cmd != t.text and (pause or I.parts(cmd) > I.parts(t.text)) and len(cmd) > len(t.text): t.changed |= I.changed_mind(t.text, cmd); t.text = t.said = cmd
                 return
+            if self.saved.begins(full): return
             hit = uid not in self.early and I.early_open(full, self.apps)
             if hit:
                 self.early[uid] = hit
@@ -258,7 +262,7 @@ class Agent:
         if not note and (on := I.debug_order(said)) is not None and (self.cfg["listen_mode"] != "name" or self._for_me(uid, text) == "yes"): note_down("command:", text); return self.ui("debug", on=on)
         if not note and (on := I.share_order(said)) is not None and (self.cfg["listen_mode"] != "name" or self._for_me(uid, text) == "yes"): note_down("command:", text); return self.ui("share", on=on)
         if not note and I.phone_order(said) and (self.cfg["listen_mode"] != "name" or self._for_me(uid, text) == "yes"): note_down("command:", text); return self.ui("pair")
-        if self.tasks and (I.is_stop(said) or not note and I.wants_stop(text)): return self.stop_all()
+        if (self.tasks or self.halts) and (I.is_stop(said) or not note and I.wants_stop(text)): return self.stop_all()
         cmd = self._strip(text)
         if live:
             cmd = cmd or live.text
@@ -269,7 +273,7 @@ class Agent:
             return None if running or live.stop.is_set() else self.command(cmd, early, named)
         who = self._for_me(uid, text)
         if not cmd and who == "yes": self.attend = time.monotonic() + 8; return self.ui("hearing", text=text, mine=True)
-        if cmd and (who == "yes" or self.cfg["listen_mode"] == "smart" and I.instant(cmd, self.apps)): return self._mine(cmd, early, named)
+        if cmd and (who == "yes" or self.cfg["listen_mode"] == "smart" and (self.saved.find(cmd) or I.instant(cmd, self.apps))): return self._mine(cmd, early, named)
         if self.cfg["listen_mode"] != "smart" or not self.judge or not cmd: note_down("ignored:", "its name was not said"); return self.ui("idle")
         def go():
             ok = self.mine.get(uid) == "yes" or self._ask_judge(uid, text) or self.mine.get(uid) == "yes"       # the check on its first words may answer last
@@ -294,6 +298,7 @@ class Agent:
     def quick(self, text):
         """True for whole commands that are safe to run without waiting to hear if more is coming."""
         named = self._called(text); cmd = self._strip(text)
+        if self.saved.begins(cmd) and not I.is_stop(cmd): return self.saved.complete(cmd) and (named or self.cfg["listen_mode"] != "name")
         return I.is_stop(cmd) or not I.is_text(cmd) and bool(I.self_order(cmd)) or bool(cmd and (named or self.cfg["listen_mode"] != "name") and (I.instant(cmd, self.apps) or not self.tasks and self._named(cmd)))
 
     def _open(self, hit):
@@ -314,6 +319,7 @@ class Agent:
         if not note and I.phone_order(text): return self.ui("pair")
         if I.is_stop(text) or not note and I.wants_stop(text) and len(text.split()) < 9: return self.stop_all()
         if self.question == "yesno": self.reply(True if "send" in self.asking.lower() and S.asked_send(text) or S.NOT_SAVE.search(self.asking) and S.NOT_SAVE.search(text) else None)       # they moved on, so do not sit waiting for the answer
+        if s := self.saved.find(text): threading.Thread(target=self._saved, args=(text, s), daemon=True).start(); return
         fast = I.instant(text, self.apps)
         if fast and fast[0] == "open":
             def go():           # not on the listening thread: the mouse may be busy for a few seconds
@@ -336,6 +342,31 @@ class Agent:
         # only after something was really done: a video in the room must not keep itself in the conversation
         if acted: self.follow = time.monotonic() + self.FOLLOW
         with self.lock: self.recent = self.recent[-4:] + [(time.monotonic(), q, a)]
+
+    def _saved(self, text, s):
+        """Runs a saved shortcut from its first step to its last. A step that fails does not hold up the rest."""
+        halt = threading.Event(); did, bad = [], []
+        with self.lock:
+            if self.gone: return
+            self.halts.add(halt)
+        try:
+            note_down("shortcut:", s["name"])
+            for i, x in enumerate(s["steps"]):
+                if halt.wait(0.3 if i else 0): break        # a breath in between, or Windows mixes up which window comes to the front
+                (do, what), = x.items(); (did if self._step(do, what) else bad).append(f"{do} {what}")
+        finally:
+            with self.lock: self.halts.discard(halt)
+        self._remember(text, f"saved shortcut {s['name']}: " + ("the user stopped it; " if halt.is_set() else "") + "; ".join(["did " + x for x in did] + ["could not " + x for x in bad]), bool(did))
+        if halt.is_set(): return
+        if bad: self.ui("error", text=f"{s['name']}: could not {', '.join(bad)}")
+        else: self.ui("done", text="")
+    def _step(self, do, what):
+        """One step of a saved shortcut. True when it worked."""
+        if do == "open": hit = self._place(what, 0.9); return bool(hit) and self._open(hit)
+        return False
+    def _place(self, w, cutoff=0.7):
+        """What to open for these words: a web address as it is, otherwise an app or a site by name."""
+        w = w.strip(); return ("site", w, w) if re.fullmatch(r"https?://[^\s\"'<>]+", w) else self.apps.find(w, cutoff)
 
     def _scroll(self, way):
         self.ui("acting", text=f"scroll {way}", kind="scroll")
@@ -390,8 +421,10 @@ class Agent:
         with self.lock:
             self.waiting.clear(); ts = list(self.tasks)
             for t in ts: t.stop.set()
+            busy = bool(ts or self.halts)
+            for h in self.halts: h.set()
         if self.question: self.reply(None)
-        if not quiet: self.ui("stopped", busy=bool(ts))
+        if not quiet: self.ui("stopped", busy=busy)
 
     # -- asking ---------------------------------------------------------------
     def reply(self, v): self.answer = v; self.answered.set()
@@ -729,7 +762,7 @@ class Agent:
                 if do in ("open", "switch"): self.ui("acting", task=t.id, text=S.describe(a), kind=do)
                 if do == "open":
                     w = a["what"].strip()
-                    hit = ("site", w, w) if re.fullmatch(r"https?://[^\s\"'<>]+", w) else self.apps.find(w)
+                    hit = self._place(w)
                     if not hit: return f"There is no app called {w!r}"
                     risky = f"Open {hit[1]}" if re.search(r"uninstall|reset|format", hit[1], re.I) and hit[0] == "app" else None
                     if risky and question != risky: question = risky

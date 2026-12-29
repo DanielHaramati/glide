@@ -99,6 +99,27 @@ The first row of buttons is the language you speak: **Auto detect** (default), *
 
 **Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. Press the button to switch. To stop it at any time, say "stop" or press Esc twice.
 
+### Voice shortcuts
+
+One sentence can do several things at once, with no AI. None are built in. You write them in `settings.json`, for example:
+
+```json
+{
+  "voice_shortcuts": [
+    {
+      "name": "Work",
+      "say": ["start work mode", "תפעיל מצב עבודה"],
+      "steps": [{ "open": "Notepad" }, { "open": "https://github.com" }]
+    }
+  ]
+}
+```
+
+- `say`: every sentence that starts it. It has to be the whole sentence, in those words.
+- `steps`: done in this order. The only kind so far is `open`, with an app's name as in the Start menu, or a web address.
+
+Close Glide before you edit the file, then start it again. If something in a shortcut is wrong, Glide says what when it starts and skips only that one. A shortcut runs without asking, also with **Ask first**. "Stop" ends it before the next step.
+
 ## Connect a phone
 
 This is for Android 8 and later. For an iPhone, see [below](#iphone).
@@ -186,6 +207,7 @@ Now **Wake Glide** in the app starts Glide, and **More > Make Glide dormant** cl
 | `glide/config.py` | Every setting and its default |
 | `glide/speech.py` | Microphone and speech to text |
 | `glide/intent.py` | Its name, instant commands, dictation, stop |
+| `glide/shortcuts.py` | Saved voice shortcuts: reading and matching them |
 | `glide/agent.py`, `job.py` | Running tasks, checklists, long jobs |
 | `glide/brain.py` | Talking to Claude, and the commands it can use |
 | `glide/desktop.py` | Screenshots, buttons, mouse and keyboard |
