@@ -48,8 +48,7 @@ class Frost(threading.Thread):
     def __init__(self): super().__init__(daemon=True, name="frost"); self.want = None; self.got = None; self.wake = threading.Event(); self.start()
     def run(self):
         from PIL import Image, ImageFilter
-        import mss
-        with mss.MSS() as m:
+        with D.camera() as m:
             while True:
                 self.wake.wait(); r = self.want
                 if not r: self.wake.clear(); continue
