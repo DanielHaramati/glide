@@ -5,6 +5,7 @@ from .log import log as note_down, oops
 
 RATE, BLOCK = 16000, 512
 WORDS_BY = 1.5      # longest wait for the words of a pause
+LAST_WORD = 0.3     # when the microphone is turned off, the end of the last word is still on its way for so long
 # The microphone is checked every 0.064 s, so 0.45 really meant 0.51.
 # Transcription starts at the first short pause (SPECULATE) and is thrown away if you go on talking.
 SPECULATE, QUICK_END, SILENCE, LONG_PAUSE, PARTIAL_EVERY, MAX_SPEECH, MAX_DICTATION = 0.12, 0.25, 0.44, 1.1, 0.3, 25, 120
@@ -114,7 +115,7 @@ class Listener(threading.Thread):
                 if str(e) != told: told = str(e); note_down("microphone:", type(e).__name__, told)
                 time.sleep(self.LOOK)
             else: told = None
-            if self.muted or self.held: self._drop()
+            if self.held: self._drop()
             else: self._end()
             while not self.q.empty(): self.q.get_nowait()
             if not self.stopping:               # it only learns about new devices when it starts afresh
@@ -124,7 +125,7 @@ class Listener(threading.Thread):
     def _hear(self, sd):
         """Listens until Windows changes to another microphone, or this one goes quiet for good."""
         def cb(data, n, t, status):
-            try: self.q.put_nowait(data[:, 0].copy())
+            try: self.q.put_nowait((time.monotonic(), data[:, 0].copy()))
             except queue.Full: pass
         which = windows_mic() if self.mic is None else None
         with sd.InputStream(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", device=self.mic, callback=cb) as s:
@@ -134,11 +135,21 @@ class Listener(threading.Thread):
                 if now - look >= self.LOOK:
                     look = now
                     if now - came > 4 or which is not None and windows_mic() != which: return
-                try: b = self.q.get(timeout=0.5)
+                try: at, b = self.q.get(timeout=0.5)
                 except queue.Empty: continue
-                came = time.monotonic()
-                if self.muted or self.held: self._drop(); self.on_level(0.0); continue
-                self._feed(b)
+                came = time.monotonic(); self._take(at, b)
+
+    # -- on and off -----------------------------------------------------------
+    @property
+    def muted(self): return self._muted
+    @muted.setter
+    def muted(self, on): self._until = time.monotonic() + LAST_WORD; self._muted = on
+    def _take(self, at, b):
+        """A piece of sound that came at that time. What was said before the microphone was turned off still counts; nothing after that does."""
+        if not self.held and (not self._muted or at <= self._until): return self._feed(b)
+        if self.held: self._drop()
+        else: self._end()
+        self._ring = collections.deque(maxlen=32); self.on_level(0.0)          # empty, or the next sentence would begin with the end of this one
 
     # -- segmenting ---------------------------------------------------------
     lost = frozenset()
@@ -148,7 +159,7 @@ class Listener(threading.Thread):
         self._buf, self._quiet, self._since, self._hits, self._asked, self._slow = None, 0.0, 0.0, 0, False, False
 
     def _drop(self):
-        """Switched off, or they went on into the phone. Half a sentence is not carried out, and nothing may go on waiting for the rest of it."""
+        """They went on into the phone. Half a sentence is not carried out, and nothing may go on waiting for the rest of it."""
         if self._buf is not None: self.lost.add(self._uid); self.on_lost(self._uid)
         self._reset()
 

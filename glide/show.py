@@ -277,9 +277,9 @@ class Show:
         if self.text: return ("card", self.text, "")
         if self.flash: return ("pill", self.flash[0], self.flash[2] or "")
         if not self.ready: return ("pill", "Getting ready", "") if self.now - self.born > .9 else None
-        if self.asleep or self.muted: return ("pill", "Muted" if self.muted else "Asleep", "") if self.over else None
-        if now_writing(self): return ("pill", "Take your time", "halt")
-        if hearing and (not busy or self.now - self.heard < .7): return ("pill", "Listening", "halt")
+        if self.asleep or self.muted and not busy: return ("pill", "Muted" if self.muted else "Asleep", "") if self.over else None
+        if now_writing(self) and not self.muted: return ("pill", "Take your time", "halt")
+        if hearing and not self.muted and (not busy or self.now - self.heard < .7): return ("pill", "Listening", "halt")
         if busy: return ("pill", next((self.titles[t.id] for t in reversed(self.tasks) if t.id in self.titles), "Working"), "halt")
         return None
     def _box(self, now, dt, hearing, busy):
