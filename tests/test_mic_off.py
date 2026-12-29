@@ -31,9 +31,14 @@ def test_the_phone_still_silences_the_desk():
 def test_the_request_is_carried_out(rig):
     a=rig({"write to Dana":[['type "I am late"'],["done"]]}); a.listen("all"); l,w,_=mic(a.heard,a.hold); l.on_partial=a.heard_partial; say(l,1.5); off(l); say(l,1,0)
     assert wait(lambda: a.h.log==[("type","I am late")]) and idle(a)
+def test_the_next_request_is_not_swallowed(rig):
+    """Off in the middle of a sentence that was already begun on, and on again at once."""
+    a=rig({"write to Dana":[['type "I am late"'],["done"]]}); a.listen("all"); l,w,_=mic(a.heard,a.hold); l.on_partial=a.heard_partial
+    for n in (1,2): say(l,1.5); time.sleep(.2); off(l); say(l,.5,0); on(l); say(l,.3,0); assert wait(lambda: a.h.log==[("type","I am late")]*n) and idle(a)
 def test_the_real_loop(monkeypatch):
     import sounddevice as sd; go=threading.Event()
     class Stream:
+        device=0
         def __init__(s,callback,**k): s.cb=callback
         def __enter__(s): threading.Thread(target=s.play,daemon=True).start(); return s
         def __exit__(s,*a): pass
@@ -42,7 +47,7 @@ def test_the_real_loop(monkeypatch):
                 if l.stopping: return
                 s.cb(np.full((speech.BLOCK,1),1.0 if i<30 else 0,np.float32),0,None,None); time.sleep(.002)
                 if i==30: l.muted=True; go.set()
-    monkeypatch.setattr(sd,"InputStream",Stream); l,w,got=mic(); l.start(); assert go.wait(3) and wait(lambda: got) and got==["write to Dana that I am late"]; l.stopping=True; l.join(2)
+    monkeypatch.setattr(sd,"InputStream",Stream); monkeypatch.setattr(sd,"query_devices",lambda *a: {"name":"pretend"}); l,w,got=mic(); l.start(); assert go.wait(3) and wait(lambda: got) and got==["write to Dana that I am late"]; l.stopping=True; l.join(2)
 def test_it_shows_that_it_works_on_it(st):
     st.s.listener.muted=True; st.run(.5); assert st.s.cur is None; t=types.SimpleNamespace(id=1); st.tasks.append(t); st.run(.5); assert st.s.cur["text"]=="Working" and "halt" in st.names()
     st.tasks.clear(); st.run(2); assert st.s.cur is None

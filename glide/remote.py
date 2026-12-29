@@ -2,14 +2,14 @@
 
 Everything goes through one encrypted connection (TLS). A phone is let in only after typing a code that is shown on this PC, once; from then on
 it knows this PC's key and this PC knows the phone's secret (only its hash is kept). Only addresses from home networks and Tailscale are answered.
-Messages: 4 bytes length, 1 byte kind (J: json, V: picture, A: sound of the microphone, S: sound of the PC), then the content."""
+Messages: 4 bytes length, 1 byte kind (J: json, V: picture, A: sound of the microphone, S: sound of the PC, M: a recording of the microphone), then the content."""
 import asyncio, collections, copy, hashlib, hmac, io, json, queue, secrets, socket, struct, threading, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import desktop as D
 from .dormant import BIGGEST, PORT, Hello, Keys, addresses, ensure, near, read
 from .log import log as note_down, oops
-from .speech import BLOCK, Listener
+from .speech import BLOCK, RATE, Listener
 from .web import Web
 
 LETTERS, CODE_LIFE, TRIES, ROUNDS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", 180, 5, 200_000
@@ -45,17 +45,29 @@ class Ear(Listener):
     def _do(self, what, x):
         if what == "on":
             self.held = bool(x)
-            if not self.talking: self.talking, self.desk.held, self.rest = True, True, b""; self._reset(); self._ring = collections.deque(maxlen=32); self.agent.wake()        # a fresh ring: the end of the last sentence is not the start of this one
+            if not self.talking: self.got, self.peak, self.clip = 0, 0.0, b""; self.talking, self.desk.held, self.rest = True, True, b""; self._reset(); self._ring = collections.deque(maxlen=32); self.agent.wake()        # a fresh ring: the end of the last sentence is not the start of this one
         elif what == "sound" and self.talking:
-            self.rest += x; n = BLOCK * 2
+            self.rest += x; n = BLOCK * 2; self.got += len(x) // 2; self.peak = max(self.peak, float(np.abs(np.frombuffer(x[:len(x) // 2 * 2], "<i2").astype(np.int32)).max(initial=0)) / 32768)
             while len(self.rest) >= n: b, self.rest = self.rest[:n], self.rest[n:]; self._feed(np.frombuffer(b, "<i2").astype(np.float32) / 32768)
+        elif what == "clip" and self.talking and len(self.clip) < 20_000_000: self.clip += x
         elif what in ("off", "lost"):
             if not self.talking: return
-            some = self._buf is not None
+            if what == "off" and self.clip and not self.peak: self._play(self.clip)
+            some = self._buf is not None; note_down(f"phone: talked, {self.got / 16000:.1f} s of sound came, loudest {self.peak:.3f}" + (" (its microphone gave only silence)" if self.got and not self.peak else ""))
             if what == "lost" and some: self._forget(self._uid)
             elif some and len(self._buf) * BLOCK > 16000 * 0.35: self._end()
             else: self._reset(); self.tell({"t": "words", "text": "", "end": True})
             self.talking = self.held = self.desk.held = False
+    def _play(self, clip):
+        """Nothing came live, so the phone sent a recording of the whole talk instead: AAC from an iPhone, Opus from others."""
+        import av           # comes with faster-whisper, whose own decode_audio does not get along with every version of it
+        try:
+            with av.open(io.BytesIO(clip)) as f: to = av.AudioResampler(format="s16", layout="mono", rate=RATE); a = [x.to_ndarray().ravel() for y in (*f.decode(audio=0), None) for x in to.resample(y)]
+            a = (np.concatenate(a) if a else np.zeros(0)).astype(np.float32) / 32768
+        except Exception as e: return note_down("phone: the recording could not be read:", type(e).__name__, str(e)[:100])
+        note_down(f"phone: heard from a recording, {len(a) / RATE:.1f} s, loudest {float(np.abs(a).max(initial=0)):.3f}")
+        a = a[:len(a) // BLOCK * BLOCK]        # all of it is one sentence: they let go at its end
+        if len(a) and float(np.max(self.vad(a))) > 0.5: self._reset(); self._uid += 1; self._buf = [a[i:i + BLOCK] for i in range(0, len(a), BLOCK)]
     def _forget(self, uid):
         """The connection broke in the middle of a sentence: half a message must not be sent."""
         self.lost.add(uid); self._reset(); a = self.agent
@@ -165,6 +177,7 @@ class Session:
             while True:
                 kind, data = await asyncio.wait_for(read(self.r), 12)          # it says something every 3 s, even when nothing happens
                 if kind == "A" and self.home.now is self: self.home.ear.put("sound", data)
+                elif kind == "M" and self.home.now is self: self.home.ear.put("clip", data)
                 elif kind == "J": self.take(json.loads(data))
         finally:
             [j.cancel() for j in jobs]; self.touch.q.put(None); self.hear(False); self.w.close()
@@ -184,6 +197,9 @@ class Session:
         elif t == "reply":
             if a.question: a.reply(m.get("v"))
         elif t == "stop": a.stop_all()
+        elif t == "mic": note_down("phone: microphone:", " ".join(str(m.get("text", "")).split())[:400])
+        elif t == "lang":
+            if (v := m.get("v")) in ("auto", "en", "he"): self.home.cfg["language"] = v; self.home.ui("language", to=v)          # at once, for what is said next; the window thread keeps it
         elif t == "dormant":
             try: ensure()
             except OSError as e: return self.say({"t": "answer", "text": f"I stay on, because nothing would be left to wake me: {e}", "bad": True})
@@ -287,7 +303,7 @@ class Phone:
             finally: self.at_door -= 1
             old, s = self.now, Session(self, r, w, name); self.now = s
             if old: old.say({"t": "gone"}); old.w.close(); self.ear.put("lost")
-            a = self.agent; s.say({"t": "ok", "w": D.PW, "h": D.PH, "pc": socket.gethostname(), "at": addresses(), "port": self.port, "doing": self.doing if a.tasks else "asleep" if a.asleep else "idle"})
+            a = self.agent; s.say({"t": "ok", "w": D.PW, "h": D.PH, "pc": socket.gethostname(), "at": addresses(), "port": self.port, "lang": self.cfg.get("language", "auto"), "doing": self.doing if a.tasks else "asleep" if a.asleep else "idle"})
             if a.question: s.say({"t": "ask", "kind": a.question, "text": a.asking})
             note_down("phone: connected:", name); self._awake(True); self.ui("phone", on=True, text=name); await s.run()
         except (OSError, EOFError, ValueError, TypeError, KeyError, AttributeError, TimeoutError, asyncio.IncompleteReadError) as e: note_down("phone: closed:", type(e).__name__, str(e)[:80])

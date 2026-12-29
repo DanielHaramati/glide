@@ -64,6 +64,10 @@ def test_picture_touch_and_talk(home):
     c.frame(b'J{"t":"ty',2,0); c.frame(b"hi",9); c.frame(b'pe","text":"q"}',0); assert wait(lambda: any(e[0]==1 and e[2]==ord("q") for x in home.out for e in x))          # in two pieces, with a ping between
     c.send({"t":"talk","on":True,"held":True}); assert wait(lambda: home.desk.held); sound(c); c.send({"t":"talk","on":False}); assert wait(lambda: ("heard","open the window") in home.agent.did)
     c.send({"t":"down","x":5,"y":5}); assert wait(lambda: home.now.touch.down); t=home.now.touch; c.s.close(); assert wait(lambda: not home.now and not t.down)
+def test_choosing_a_language(home):
+    c=join(home); assert c.ok["lang"]=="auto"
+    c.send({"t":"lang","v":"xx"}); c.send({"t":"lang"}); c.send({"t":"lang","v":"he"}); assert wait(lambda: ("language",{"to":"he"}) in home.agent.did) and home.cfg["language"]=="he" and sum(x[0]=="language" for x in home.agent.did)==1
+    home.tell({"t":"lang","v":"en"}); assert c.until("lang")["v"]=="en"; assert join(home).ok["lang"]=="he"
 def test_nonsense(home):
     c=join(home); c.frame(b"x"*70000)
     with pytest.raises((EOFError,OSError)):

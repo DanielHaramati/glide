@@ -15,7 +15,9 @@ def mend(t):
     return re.sub(r"(?<!\w)(?:[סש]י?ם?י?מיו[טת]|[סש]ים (?:יוט|מיות))(?!\w)", "שים מיוט", t)
 
 class Transcriber:
+    cfg = {}
     def __init__(self, cfg):
+        self.cfg = cfg          # shared with the panel, so choosing another language works at once
         for d in cfg["cuda_dirs"]:
             if os.path.isdir(d): os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
         from faster_whisper import WhisperModel
@@ -42,7 +44,9 @@ class Transcriber:
 
     spoke = "en"        # language of the last finished sentence
     def language(self, audio):
-        """The small model often takes Hebrew for English, so an unclear sentence keeps the language of the one before it."""
+        """The small model often takes Hebrew for English, so an unclear sentence keeps the language of the one before it.
+        When they chose a language there is nothing to guess."""
+        if (lang := self.cfg.get("language")) in ("en", "he"): self.unsure = self.clear = False; self.sure = f"{lang} (chosen)"; return lang
         _, _, probs = self.live.detect_language(audio)
         p = dict(probs); he, en = p.get("he", 0) + p.get("ar", 0) * 0.5, p.get("en", 0)
         # Real English is recognised with 0.94 and more. Spoken Hebrew often comes out as English with 0.15-0.65, and the Hebrew model
@@ -67,13 +71,33 @@ class Transcriber:
         other = []; t = threading.Thread(target=lambda: other.append(self.text(audio, "en", True)), daemon=True); t.start(); main = self.text(audio, lang, True); t.join(2)
         return main, (other[0] if other and other[0].lower().strip(" .!?") != main.lower().strip(" .!?") else "")
 
+def windows_mic():
+    """Which microphone Windows uses now, as its id; "" when there is none. It changes when headphones come and go."""
+    import ctypes as C, comtypes
+    from comtypes import COMMETHOD, GUID, HRESULT, IUnknown
+    global _mics
+    if _mics is None:
+        skip = lambda n: COMMETHOD([], HRESULT, n)          # only holds the place: never called
+        class IDevice(IUnknown): _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}"); _methods_ = [skip("Activate"), skip("OpenPropertyStore"), COMMETHOD([], HRESULT, "GetId", (["out"], C.POINTER(C.c_void_p), "id"))]
+        class IDevices(IUnknown): _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}"); _methods_ = [skip("EnumAudioEndpoints"), COMMETHOD([], HRESULT, "GetDefaultAudioEndpoint", (["in"], C.c_int, "flow"), (["in"], C.c_int, "role"), (["out"], C.POINTER(C.POINTER(IDevice)), "found"))]
+        _mics = IDevices
+    try: comtypes.CoInitializeEx(0); mine = True
+    except OSError: mine = False          # this thread is ready for it already
+    try:
+        try: at = comtypes.CoCreateInstance(GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), _mics).GetDefaultAudioEndpoint(1, 0).GetId()
+        except comtypes.COMError: return ""
+        t = C.wstring_at(at); C.windll.ole32.CoTaskMemFree(C.c_void_p(at)); return t
+    finally: mine and comtypes.CoUninitialize()
+_mics = None
+
 class Listener(threading.Thread):
     """Calls on_partial(id, text) while someone speaks and on_final(id, text) when they stop."""
-    def __init__(self, stt, on_partial, on_final, on_level=lambda v: None, mic=None, source=None, quick=lambda t: False, unfinished=lambda t: False, on_alt=lambda uid, t: None, on_error=lambda e: None):
+    def __init__(self, stt, on_partial, on_final, on_level=lambda v: None, mic=None, source=None, quick=lambda t: False, unfinished=lambda t: False, on_alt=lambda uid, t: None, on_error=lambda e: None, on_lost=lambda uid: None):
         super().__init__(daemon=True, name="listener")
         from faster_whisper.vad import get_vad_model
         self.vad, self.stt = get_vad_model(), stt
         self.on_alt = on_alt        # (id, the same words heard as the other language)
+        self.on_lost, self.lost = on_lost, set()        # (id): this sentence was cut off and will never end
         self.on_error = on_error; self.on_partial, self.on_final, self.on_level = on_partial, on_final, on_level
         self.mic, self.source, self.muted, self.q = mic, source, False, queue.Queue(maxsize=400)
         self.jobs, self.stopping, self.quick, self.unfinished, self.ready = queue.Queue(), False, quick, unfinished, {}
@@ -84,14 +108,36 @@ class Listener(threading.Thread):
             for b in self.source: self._feed(b)
             self._end(); self.jobs.put(None); return
         import sounddevice as sd
+        told = None
+        while not self.stopping:
+            try: self._hear(sd)
+            except Exception as e:              # no microphone, or it was pulled out: look again until there is one
+                if str(e) != told: told = str(e); note_down("microphone:", type(e).__name__, told)
+                time.sleep(self.LOOK)
+            else: told = None
+            if self.held: self._drop()
+            else: self._end()
+            while not self.q.empty(): self.q.get_nowait()
+            if not self.stopping:               # it only learns about new devices when it starts afresh
+                try: sd._terminate()
+                finally: sd._initialize()
+    LOOK = 2            # seconds between looking whether Windows uses another microphone now
+    def _hear(self, sd):
+        """Listens until Windows changes to another microphone, or this one goes quiet for good."""
         def cb(data, n, t, status):
             try: self.q.put_nowait((time.monotonic(), data[:, 0].copy()))
             except queue.Full: pass
-        with sd.InputStream(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", device=self.mic, callback=cb):
+        which = windows_mic() if self.mic is None else None
+        with sd.InputStream(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", device=self.mic, callback=cb) as s:
+            note_down("microphone:", sd.query_devices(s.device, "input")["name"]); came = look = time.monotonic()
             while not self.stopping:
+                now = time.monotonic()
+                if now - look >= self.LOOK:
+                    look = now
+                    if now - came > 4 or which is not None and windows_mic() != which: return
                 try: at, b = self.q.get(timeout=0.5)
                 except queue.Empty: continue
-                self._take(at, b)
+                came = time.monotonic(); self._take(at, b)
 
     # -- on and off -----------------------------------------------------------
     @property
@@ -101,15 +147,21 @@ class Listener(threading.Thread):
     def _take(self, at, b):
         """A piece of sound that came at that time. What was said before the microphone was turned off still counts; nothing after that does."""
         if not self.held and (not self._muted or at <= self._until): return self._feed(b)
-        if self.held: self._reset()
+        if self.held: self._drop()
         else: self._end()
         self._ring = collections.deque(maxlen=32); self.on_level(0.0)          # empty, or the next sentence would begin with the end of this one
 
     # -- segmenting ---------------------------------------------------------
+    lost = frozenset()
     held = False        # they are talking into the phone: this microphone would hear every word a second time
     _n = 0; _buf = None; _quiet = 0.0; _since = 0.0; _hits = 0; _uid = 0; _gen = 0; _asked = False; _slow = False       # _slow: they are dictating
     def _reset(self):
         self._buf, self._quiet, self._since, self._hits, self._asked, self._slow = None, 0.0, 0.0, 0, False, False
+
+    def _drop(self):
+        """They went on into the phone. Half a sentence is not carried out, and nothing may go on waiting for the rest of it."""
+        if self._buf is not None: self.lost.add(self._uid); self.on_lost(self._uid)
+        self._reset()
 
     def _feed(self, b):
         if not hasattr(self, "_ring"): self._ring = collections.deque(maxlen=32)
@@ -149,6 +201,7 @@ class Listener(threading.Thread):
         langs = {}
         while (j := self.jobs.get()) is not None:
             uid, audio, kind, gen = j
+            if uid in self.lost: langs.pop(uid, None); continue
             if kind == "early" and uid == self._uid and gen != self._gen: continue          # they went on talking meanwhile; the next pause has more words
             try:
                 t = self.ready.get((uid, gen)) if kind == "final" else None
@@ -158,6 +211,7 @@ class Listener(threading.Thread):
                     else: t, alt = self.stt.both(audio, langs[uid]) if hasattr(self.stt, "both") else (self.stt.text(audio, langs[uid], True), ""); self.on_alt(uid, alt)
                 if kind == "early": self.ready[uid, gen] = t
                 if kind == "partial" and t and uid == self._uid and type(h := self.unfinished(t)) in (int, float): self._slow = True      # dictating without a breath
+                if uid in self.lost: continue           # cut off while it was being made out
                 if kind != "final": t and self.on_partial(uid, t, kind == "early" and gen == self._gen)
                 else:
                     self.stt.spoke = langs.pop(uid, None) or self.stt.spoke if t else self.stt.spoke; note_down("language:", getattr(self.stt, "sure", "")); self.ready = {k: v for k, v in self.ready.items() if k[0] > uid}

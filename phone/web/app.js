@@ -103,7 +103,7 @@ async function connect() {
 }
 /** Let in. */
 function enter(me, l) {
-  const ok = l.hello; saved.set("pc", ok.pc || "PC"); link = l; waiting = ""; title = ""; doing = ok.doing || "idle"; dormant = !!ok.dormant;
+  const ok = l.hello; saved.set("pc", ok.pc || "PC"); link = l; waiting = ""; title = ""; doing = ok.doing || "idle"; dormant = !!ok.dormant; tongue(ok.lang);
   l.take = (kind, m, b) => { if (link !== l) return; if (kind === "J") take(m); else if (kind === "V") screen.picture(l, b); else if (kind === "S" && playing) S.put(b); }; l.closed = () => lost(me, l);
   show($("door"), false); show($("main"), true); say("", "");
   if (dormant) { const failed = waking > 0; waking = 0; keys(false); paint(); napped(); if (failed) $("nap-note").textContent = "Glide closed again before it was ready. You can try once more."; if (wanted) wake(); return; }
@@ -117,7 +117,7 @@ function lost(me, l) {
   say("", ""); connect();
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { round++; dormant = wanted = false; waking = 0; quiet(); S.shut(); hush(); speechSynthesis?.cancel(); const l = link; link = null; if (l) { l.closed = null; l.close(); } screen.live = false; }
+  if (document.hidden) { round++; dormant = wanted = false; waking = 0; quiet(); hush(); S.leave(); speechSynthesis?.cancel(); const l = link; link = null; if (l) { l.closed = null; l.close(); } screen.live = false; }
   else if (saved.get("token")) connect();
 });
 let lock;
@@ -137,6 +137,7 @@ function take(m) {
     case "asked": waiting = ""; $("line").placeholder = "Type here"; say("", ""); break;
     case "title": title = s; paint(); break;
     case "doing": doing = m.s; mic.busy(doing === "busy"); if (doing !== "busy") title = ""; if (doing === "done") tidy(1500); paint(); break;
+    case "lang": tongue(m.v); break;
     case "sound": if (m.bad && playing) noSound("Windows does not hand over the PC's sound"); break;
     case "dark": screen.dark = "Windows is locked or is asking for permission"; screen.draw(); break;
     case "blocked": hint("Windows does not let me click in that window. It may be running as administrator"); break;
@@ -267,25 +268,33 @@ const letGo = tap => { if (!mic.on) return; if (!mic.was && tap && now() - mic.a
 mic.b.addEventListener("pointerup", () => letGo(true)); mic.b.addEventListener("pointercancel", () => letGo(false));
 mic.b.addEventListener("keydown", e => { if (e.repeat || e.key !== " " && e.key !== "Enter") return; e.preventDefault(); if (mic.on) quiet(); else { begin(); mic.was = false; mic.at = now(); letGo(true); } });
 
-let talk = null, reads = false;         // one stretch of talking; an answer is read aloud
+let talk = null, reads = false, voiceAt = 0;         // one stretch of talking; an answer is read aloud
 async function begin() {
   if (!link || dormant) return hint("Not connected to the PC yet");
   if (talk?.live) stopTalk(talk);
+  const before = finishing;
   const t = talk = { held: true, over: false, live: false }, asked = saved.on("mic"); mic.on = true; mic.look(); speechSynthesis?.cancel(); reads = false; loud();
   if (waiting) $("words").textContent = "Listening"; else say("Listening", "");
-  try { await S.listen(b => { if (talk === t && t.live) heard(b); }); } catch (e) {
+  try { await S.listen(b => { if (talk === t && t.live) heard(b); }, () => { if (talk === t && mic.on) hint("No sound comes from this device's microphone. Close Glide completely and open it again"); }); } catch (e) {
     if (talk !== t) return; t.over = true; mic.off(); loud();
     say("", e?.name === "NotAllowedError" ? "Glide needs the microphone to hear you. You can allow it in the iPhone's Settings, under Apps, Safari, Microphone" : "The microphone could not be opened, so I could not hear you. Another app may be using it"); return;
   }
-  saved.set("mic", "1");
+  saved.set("mic", "1"); await before;
   if (t.over || talk !== t || !link) { if (talk === t) { S.rested(); say("", ""); if (!asked) hint("Now hold the button and talk"); } return; }
   t.live = true; send({ t: "talk", on: true, held: t.held });
 }
 function heard(b) {
-  const a = new Int16Array(b); let sum = 0; for (const v of a) sum += v * v; if (reads) a.fill(0);          // Glide's own voice comes out of the phone: it must not obey itself
+  const a = new Int16Array(b); let sum = 0; for (const v of a) sum += v * v;
+  if (window.speechSynthesis?.speaking) voiceAt = now(); else if (reads && now() - voiceAt > 800) { reads = false; loud(); }          // the iPhone does not always say that it has finished reading
+  if (reads) a.fill(0);          // Glide's own voice comes out of the phone: it must not obey itself
   link?.put("A", a); mic.loud(Math.min(1, Math.sqrt(sum / a.length) / 32768 * 12));
 }
-function stopTalk(t) { if (!t.live) return; t.live = false; clearTimeout(t.end); send({ t: "talk", on: false }); S.rested(); loud(); }
+function stopTalk(t) {
+  if (!t.live) return; t.live = false; clearTimeout(t.end); const l = link, how = S.health(), late = S.recorded();
+  const end = b => { if (b) for (let i = 0; i < b.length; i += 48000) l?.put("M", b.subarray(i, i + 48000)); l?.send({ t: "mic", text: how + (b ? `; recording ${b.length} bytes` : "") }); l?.send({ t: "talk", on: false }); if (talk === t || !talk?.live) S.rested(); loud(); };
+  if (late) finishing = late.then(end); else end();
+}
+let finishing = null;           // a recording is still on its way; the next talk begins after it
 /** The end of the last word is still on its way, so it listens a little longer. */
 function quiet() { if (!mic.on) return; mic.off(); const t = talk; t.over = true; if (t.live) t.end = setTimeout(() => stopTalk(t), 140); else loud(); }
 
@@ -297,6 +306,7 @@ async function hear() {
   if (link === l && playing) { loud(); l.send({ t: "sound", on: true, as: plain ? "pcm" : "opus" }); }
 }
 function hush() { playing = false; S.hush(); paint(); }
+S.on.fresh = () => { if (playing) hear(); };
 function noSound(why) { hush(); send({ t: "sound", on: false }); hint(why); }
 /** Quiet while the button is held, or Glide would take a film for the user. */
 function loud() { S.volume(mic.on || talk?.live ? 0 : reads ? .15 : 1); }
@@ -309,7 +319,7 @@ document.addEventListener("pointerup", () => {
 });
 function aloud(s) {
   if (!saved.on("speak") || !s || !("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(s); u.lang = /[\u05d0-\u05ea]/.test(s) ? "he-IL" : "en-US";
-  u.onstart = () => { reads = true; loud(); }; u.onend = u.onerror = () => setTimeout(() => { reads = speechSynthesis.speaking; loud(); }, 250); speechSynthesis.speak(u);
+  u.onstart = () => { reads = true; voiceAt = now(); loud(); }; u.onend = u.onerror = () => setTimeout(() => { reads = speechSynthesis.speaking; loud(); }, 250); speechSynthesis.speak(u);
 }
 
 // -- typing ----------------------------------------------------------------------------------------------------------------
@@ -329,6 +339,12 @@ $("ask").onclick = () => { const s = line.value.trim(); if (!s || !link) return;
 $("type").onclick = () => { const s = line.value; if (!s || !link) return; if (held.size && /^[A-Za-z0-9]$/.test(s.trim())) strike(s.trim().toLowerCase()); else send({ t: "type", text: s.slice(0, 4000) }); line.value = ""; grow(); };
 /** The keyboard covers the page instead of making it smaller. */
 const fitted = () => { const v = visualViewport; document.documentElement.style.setProperty("--high", v && innerHeight - v.height > 80 ? v.height + "px" : "100%"); scrollTo(0, 0); }; visualViewport?.addEventListener("resize", fitted); visualViewport?.addEventListener("scroll", fitted);
+
+// -- the language they speak: chosen here or on the PC, the same for both ------------------------------------------------------------
+const LANGS = [...$("lang").children];
+/** An older Glide does not say which one it is: then there is nothing to choose. */
+function tongue(v) { show($("lang"), v); for (const b of LANGS) { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); } }
+for (const b of LANGS) b.onclick = () => { if (!link) return hint("Not connected to the PC yet"); const v = b.dataset.v; tongue(v); send({ t: "lang", v }); hint(v === "he" ? "I listen for Hebrew only" : v === "en" ? "I listen for English only" : "I work out the language myself"); };
 
 // -- the bar and the menu --------------------------------------------------------------------------------------------------------
 const mode = () => { small($("b-mode"), fingers.pointer ? "Pointer" : "Touch", fingers.pointer ? "pointer" : "touch"); screen.draw(); };

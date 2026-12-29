@@ -12,6 +12,11 @@ def ears(he, en, heb="עברית", eng="English"):
 def test_language(he,en,lang,unsure):       # the unsure ones are Hebrew sentences that are easily taken for English
     t = ears(he,en); assert t.language(None)==lang and t.unsure==unsure; assert t.both(None,lang)==(("עברית","English") if unsure else ("עברית" if lang=="he" else "English","")) 
 def test_without_the_hebrew_model_nothing_changes(): t = ears(.01,.17); t.heb=None; assert t.language(None)=="en" and t.both(None,"en")==("English","")
+@pytest.mark.parametrize("lang,said",[("en","English"),("he","עברית")])
+def test_a_chosen_language_is_never_guessed(lang,said):
+    t = ears(.5,.5); t.live.detect_language = None; t.cfg = {"language":lang}; assert t.language(None)==lang and not t.unsure and t.both(None,lang)==(said,"") and trace.Trace.tongue(t.sure)==trace.NAMES[lang]
+def test_choosing_works_at_once():
+    t = ears(.97,.01); t.cfg = c = {"language":"auto"}; assert t.language(None)=="he" and t.clear; c["language"]="en"; assert t.language(None)=="en" and not t.clear; c["language"]="auto"; assert t.language(None)=="he"
 def test_claude_sees_both_versions(rig):
     a=rig({"פולסקרין":[["key win+up"],["done"]]}); a.listen("all"); a.other(1,"That's out of full screen."); a.heard(1,"תעשה אותה פולסקרין"); assert idle(a) and a.h.log==[("key","win+up")] and "That's out of full screen." in a.seen[0]
     a.other(2,""); a.heard(2,"פולסקרין שוב"); assert idle(a) and "other language" not in a.seen[-2]

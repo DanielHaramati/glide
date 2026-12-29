@@ -8,6 +8,7 @@ DEFAULTS = {
     "name": "Claude",
     "name_aliases": ["claude", "claud", "cloud", "clod", "claude's", "clawed", "clyde", "klaud", "claudia", "glide", "גלייד", "קלוד", "קלאוד", "כלוד"],
     "listen_mode": "all",           # all: everything said is for it, no filter | smart: works out when you mean it | name: only after its name
+    "language": "auto",             # auto: works out for every sentence whether it is English or Hebrew | en | he: always that one, nothing to guess
     "auto": False,                  # False = ask before each batch of actions
     "model": "claude-sonnet-5-6",   # does the ordinary commands. On drawn screens as quick as claude-haiku-5-5 or quicker and much better at hard ones, but list price 20 times as much
     "judge_model": "claude-haiku-5-5",      # only for listen_mode smart: was that meant for Claude?
@@ -29,6 +30,7 @@ DEFAULTS = {
     "live_model": "Systran/faster-whisper-small",
     "hebrew_model": "ivrit-ai/whisper-large-v3-turbo-ct2",
     "custom_instructions": "",
+    "voice_shortcuts": [],          # one sentence that does several things (shortcuts.py). None are built in
 }
 
 def load():

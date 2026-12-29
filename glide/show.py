@@ -313,14 +313,15 @@ class Show:
             if extra == "text": w = 416; c["field"] = QRectF(-w / 2 + 18, h - 8, w - 36, 38); h += 46
             c.update(w=w, h=h)
         else:
-            w = 404; c.update(w=w, h=212); c["field"] = QRectF(-w / 2 + 18, 24, w - 36, 40); y = 76; mode = {"all": "Hears all", "smart": "Smart", "name": "Name only"}[self.cfg["listen_mode"]]
+            w = 404; c.update(w=w, h=254); c["field"] = QRectF(-w / 2 + 18, 24, w - 36, 40); y = 76; mode = {"all": "Hears all", "smart": "Smart", "name": "Name only"}[self.cfg["listen_mode"]]
             rows = [("mic", "Mic off" if self.muted else "Mic on", not self.muted, "Turn the microphone off or on"), ("ears", mode, True, {"all": "Everything you say is for Claude", "smart": "Claude decides whether you mean it", "name": "Listens only after the name Claude"}[self.cfg["listen_mode"]]),
                     ("mode", "Auto" if self.cfg["auto"] else "Ask first", self.cfg["auto"], "Acts by itself, asks only before risky things" if self.cfg["auto"] else "Asks before every step"),
                     ("phone", "Phone", self.linked, "A phone is connected. Press to add another" if self.linked else "Control this PC and talk to me from your phone"),
                     ("sleep", "Wake up" if self.asleep else "Sleep", False, "Or say: go to sleep. Wake it with its name"), ("debug", "Debug", self.cfg["debug"], "Shows everything I hear and what I do with it"),
                     ("share", "Share", self.cfg["shared"], "Others see me when you share your whole screen" if self.cfg["shared"] else "Hidden from others when you share your screen"),
                     ("stop", "Stop", False, "Or say stop, or press Esc twice"), ("quit", "Close", False, "Or say: close yourself")]
-            for line, some in enumerate((rows[:4], rows[4:])):
+            tongue = self.cfg["language"]; tongues = [("auto", "Auto detect", tongue == "auto", "Works out the language of every sentence"), ("en", "English", tongue == "en", "I only speak English: nothing to guess"), ("he", "עברית", tongue == "he", "I only speak Hebrew: nothing to guess")]
+            for line, some in enumerate((tongues, rows[:4], rows[4:])):
                 b = (w - 36 - 8 * (len(some) - 1)) / len(some)
                 for i, (id_, name, on, hint) in enumerate(some): c["buttons"].append([id_, name, QRectF(-w / 2 + 18 + i * (b + 8), y + line * 42, b, 34), on, hint])
         for b in c["buttons"]: self.hot.setdefault(b[0], Spring(0, 6, .9))
@@ -399,7 +400,7 @@ class Show:
             if not on: p.setBrush(Qt.NoBrush); p.setPen(QPen(white(.12 + .15 * h), 1)); p.drawRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
             p.setFont(self.F13); p.setPen(WHITE); p.drawText(r, Qt.AlignCenter, label)
         if c["kind"] == "panel":
-            t = next((b[4] for b in c["buttons"] if b[0] == self.over), "Say what you need, or type it here"); p.setOpacity(a * .62 * ease((age - .2) / .2)); p.setFont(font(12)); p.setPen(WHITE); p.drawText(QRectF(x - c["w"] / 2, y + 168, c["w"], 24), Qt.AlignCenter, t)
+            t = next((b[4] for b in c["buttons"] if b[0] == self.over), "Say what you need, or type it here"); p.setOpacity(a * .62 * ease((age - .2) / .2)); p.setFont(font(12)); p.setPen(WHITE); p.drawText(QRectF(x - c["w"] / 2, y + 210, c["w"], 24), Qt.AlignCenter, t)
         p.setOpacity(1)
     def _field(self, p, r, now):
         f = self.field; a = p.opacity(); h = 1 if f["focus"] else .4 if self.over == "field" else 0; p.setBrush(QColor(20, 0, 26, 120)); p.setPen(QPen(QBrush(sunset(r)) if f["focus"] else white(.16 + .2 * h), 1.6 if f["focus"] else 1)); p.drawRoundedRect(r, 12, 12); inner = r.adjusted(14, 0, -14, 0)

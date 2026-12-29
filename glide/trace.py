@@ -48,6 +48,7 @@ class Trace:
     def tongue(lang):
         """'he (he 0.97 en 0.01)' -> 'Hebrew 97%'"""
         p = lang.replace("(", " ").replace(")", " ").split()
+        if p[1:] == ["chosen"]: return NAMES.get(p[0], p[0])
         try: return f"{NAMES.get(p[0], p[0])} {round(100 * float(p[p.index(p[0], 1) + 1]))}%"
         except (ValueError, IndexError): return ""
     def moving(self, now): return now - self.changed < 1 or bool(self.live) or not self.shift.calm or not self.dim.calm
