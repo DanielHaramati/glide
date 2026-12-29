@@ -48,8 +48,7 @@ class Frost(threading.Thread):
     def __init__(self): super().__init__(daemon=True, name="frost"); self.want = None; self.got = None; self.wake = threading.Event(); self.start()
     def run(self):
         from PIL import Image, ImageFilter
-        import mss
-        with mss.MSS() as m:
+        with D.camera() as m:
             while True:
                 self.wake.wait(); r = self.want
                 if not r: self.wake.clear(); continue
@@ -139,6 +138,7 @@ class Bar:
         if name == "debug": return self.debug(k["on"])
         if name == "share": return self.share(k["on"])
         if name == "pair": return self.pair()
+        if name == "language": return self.tongue(k["to"])
         if self.phone: self.phone.news(name, k)
         self.show.on(name, k)
         if name == "phone": self.linked.setText("Connect a phone..." if not k["on"] else f"Connected: {k['text']}")
@@ -160,7 +160,7 @@ class Bar:
     def release(self, n, _e):
         q = self.show; was, q.down, dragged = q.down, None, self.moved; self.grab = None; self.moved = False; q.ax.f = q.ay.f = 2.0
         if dragged or n != was: return
-        do = {"halt": self.halt, "yes": lambda: self.answer(True), "no": lambda: self.answer(False), "mic": self.mic, "ears": self.ears, "mode": self.mode, "sleep": self.sleep, "stop": self.stop, "quit": self.quit, "debug": self.debug, "share": self.share, "phone": self.pair}.get(n)
+        do = {"halt": self.halt, "yes": lambda: self.answer(True), "no": lambda: self.answer(False), "mic": self.mic, "ears": self.ears, "mode": self.mode, "sleep": self.sleep, "stop": self.stop, "quit": self.quit, "debug": self.debug, "share": self.share, "phone": self.pair, "auto": lambda: self.tongue("auto"), "en": lambda: self.tongue("en"), "he": lambda: self.tongue("he")}.get(n)
         if do: do()
         elif n in ("icon", "box") and q.asleep: self.agent and self.agent.wake()
         elif n == "box" and q.text and not q.kind: q.text = ""       # click an answer to dismiss it
@@ -180,6 +180,9 @@ class Bar:
     def ears(self):
         m = ["all", "smart", "name"]; new = m[(m.index(self.cfg["listen_mode"]) + 1) % 3]; self.cfg["listen_mode"] = new; config.save(self.cfg); self.show.redo()
         if self.agent: self.agent.listen(new)
+    def tongue(self, new):
+        """Which language they speak; the next sentence is already heard that way."""
+        self.cfg["language"] = new; config.save(self.cfg); self.show.redo(); self.phone and self.phone.tell({"t": "lang", "v": new})
     def debug(self, on=None):
         self.cfg["debug"] = not self.cfg["debug"] if on is None else on; config.save(self.cfg); self.trace.changed = time.perf_counter(); self.show.redo(); self.bug.setChecked(self.cfg["debug"])
         if on is not None: self.show.say("Debug on" if on else "Debug off", 1.3)

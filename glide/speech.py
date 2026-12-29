@@ -14,7 +14,9 @@ def mend(t):
     return re.sub(r"(?<!\w)(?:[סש]י?ם?י?מיו[טת]|[סש]ים (?:יוט|מיות))(?!\w)", "שים מיוט", t)
 
 class Transcriber:
+    cfg = {}
     def __init__(self, cfg):
+        self.cfg = cfg          # shared with the panel, so choosing another language works at once
         for d in cfg["cuda_dirs"]:
             if os.path.isdir(d): os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
         from faster_whisper import WhisperModel
@@ -41,7 +43,9 @@ class Transcriber:
 
     spoke = "en"        # language of the last finished sentence
     def language(self, audio):
-        """The small model often takes Hebrew for English, so an unclear sentence keeps the language of the one before it."""
+        """The small model often takes Hebrew for English, so an unclear sentence keeps the language of the one before it.
+        When they chose a language there is nothing to guess."""
+        if (lang := self.cfg.get("language")) in ("en", "he"): self.unsure = self.clear = False; self.sure = f"{lang} (chosen)"; return lang
         _, _, probs = self.live.detect_language(audio)
         p = dict(probs); he, en = p.get("he", 0) + p.get("ar", 0) * 0.5, p.get("en", 0)
         # Real English is recognised with 0.94 and more. Spoken Hebrew often comes out as English with 0.15-0.65, and the Hebrew model

@@ -9,6 +9,9 @@ def test_boxes_do_not_pile_up():
     seen=[]
     for i in range(5): seen.append(beside(QRect(500,300+i*30,100,24),250,60,A,seen))
     assert not any(a.intersects(b) for i,a in enumerate(seen) for b in seen[:i])
+def test_pictures_do_not_blink_the_pointer():
+    from glide import desktop as D; from mss.windows import gdi
+    with D.camera(): assert gdi.CAPTUREBLT == 0
 def test_parts():
     assert parts("click the bar and write")==1 and parts("click the bar")==0 and parts("open it, scroll down and read")==2 and parts("תלחץ על השורה ותכתוב שלום")==1 and parts("version 3.5 of it")==0
     assert changed_mind("open the red","open the red no the blue") and not changed_mind("open the","open the red one")

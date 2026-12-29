@@ -95,6 +95,8 @@ Click the icon for the settings. The first thing to choose is what counts as a r
 
 With **Hears all**, everything the microphone hears is sent to Claude as text and counts towards your plan. Use **Name only** when other people are around.
 
+The first row of buttons is the language you speak: **Auto detect** (default), **English** or **עברית**. If you use only one, choose it: Glide then never mistakes it for the other. In `settings.json` it is `language`: `auto`, `en` or `he`. The iPhone app has the same choice above the talk button.
+
 **Ask first** (default) makes Glide ask before every step, and **Auto** only before risky ones. Press the button to switch. To stop it at any time, say "stop" or press Esc twice.
 
 ## Connect a phone

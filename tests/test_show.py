@@ -49,6 +49,12 @@ def test_notes_close_and_expire(st):
     st.on("note", x=400, y=300, w=80, h=20, text="Look here"); st.on("note", x=600, y=500, w=80, h=20, text="זה הכפתור"); st.run(2); a, b = st.s.notes; assert not a.end.intersects(b.end); a.shut(st.t); st.run(.5); assert st.s.notes == [b]; st.run(15); assert not st.s.notes and not st.s.abroad
 def test_steps_aside_and_returns(st):
     st.tasks.append(types.SimpleNamespace(id=1)); old = (st.s.ax.to, st.s.ay.to); st.on("dodge", y=10); st.run(1); assert st.s.up and st.s.ay.x > 900; st.tasks.clear(); st.on("done", task=1); st.run(3); assert (st.s.ax.to, st.s.ay.to) == old
+def test_choosing_a_language(st, monkeypatch):
+    from glide import overlay as O; saved = []; monkeypatch.setattr(O.config, "save", lambda c: saved.append(c["language"])); told = []; b = types.SimpleNamespace(cfg=st.s.cfg, show=st.s, phone=types.SimpleNamespace(tell=told.append)); st.s.panel = True; st.run(1)
+    on = lambda: [q[0] for q in st.s.cur["buttons"] if q[0] in ("auto", "en", "he") and q[3]]; assert on() == ["auto"]
+    for n in ("he", "en", "auto"): O.Bar.tongue(b, n); assert on() == [n]
+    assert saved == ["he", "en", "auto"] and [m["v"] for m in told] == saved
+    for _n, r, _k in st.s.touch(): assert 0 <= r.left() and r.right() <= W and 0 <= r.top() and r.bottom() <= H
 def test_every_panel_button_has_an_action(st):
     import inspect; from glide.overlay import Bar; src = inspect.getsource(Bar.release); st.s.panel = True; st.run(1)
     for n in st.names(): assert f'"{n}"' in src or n == "field"

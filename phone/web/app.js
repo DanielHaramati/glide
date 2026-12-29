@@ -103,7 +103,7 @@ async function connect() {
 }
 /** Let in. */
 function enter(me, l) {
-  const ok = l.hello; saved.set("pc", ok.pc || "PC"); link = l; waiting = ""; title = ""; doing = ok.doing || "idle"; dormant = !!ok.dormant;
+  const ok = l.hello; saved.set("pc", ok.pc || "PC"); link = l; waiting = ""; title = ""; doing = ok.doing || "idle"; dormant = !!ok.dormant; tongue(ok.lang);
   l.take = (kind, m, b) => { if (link !== l) return; if (kind === "J") take(m); else if (kind === "V") screen.picture(l, b); else if (kind === "S" && playing) S.put(b); }; l.closed = () => lost(me, l);
   show($("door"), false); show($("main"), true); say("", "");
   if (dormant) { const failed = waking > 0; waking = 0; keys(false); paint(); napped(); if (failed) $("nap-note").textContent = "Glide closed again before it was ready. You can try once more."; if (wanted) wake(); return; }
@@ -137,6 +137,7 @@ function take(m) {
     case "asked": waiting = ""; $("line").placeholder = "Type here"; say("", ""); break;
     case "title": title = s; paint(); break;
     case "doing": doing = m.s; mic.busy(doing === "busy"); if (doing !== "busy") title = ""; if (doing === "done") tidy(1500); paint(); break;
+    case "lang": tongue(m.v); break;
     case "sound": if (m.bad && playing) noSound("Windows does not hand over the PC's sound"); break;
     case "dark": screen.dark = "Windows is locked or is asking for permission"; screen.draw(); break;
     case "blocked": hint("Windows does not let me click in that window. It may be running as administrator"); break;
@@ -329,6 +330,12 @@ $("ask").onclick = () => { const s = line.value.trim(); if (!s || !link) return;
 $("type").onclick = () => { const s = line.value; if (!s || !link) return; if (held.size && /^[A-Za-z0-9]$/.test(s.trim())) strike(s.trim().toLowerCase()); else send({ t: "type", text: s.slice(0, 4000) }); line.value = ""; grow(); };
 /** The keyboard covers the page instead of making it smaller. */
 const fitted = () => { const v = visualViewport; document.documentElement.style.setProperty("--high", v && innerHeight - v.height > 80 ? v.height + "px" : "100%"); scrollTo(0, 0); }; visualViewport?.addEventListener("resize", fitted); visualViewport?.addEventListener("scroll", fitted);
+
+// -- the language they speak: chosen here or on the PC, the same for both ------------------------------------------------------------
+const LANGS = [...$("lang").children];
+/** An older Glide does not say which one it is: then there is nothing to choose. */
+function tongue(v) { show($("lang"), v); for (const b of LANGS) { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); } }
+for (const b of LANGS) b.onclick = () => { if (!link) return hint("Not connected to the PC yet"); const v = b.dataset.v; tongue(v); send({ t: "lang", v }); hint(v === "he" ? "I listen for Hebrew only" : v === "en" ? "I listen for English only" : "I work out the language myself"); };
 
 // -- the bar and the menu --------------------------------------------------------------------------------------------------------
 const mode = () => { small($("b-mode"), fingers.pointer ? "Pointer" : "Touch", fingers.pointer ? "pointer" : "touch"); screen.draw(); };

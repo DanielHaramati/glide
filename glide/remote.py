@@ -184,6 +184,8 @@ class Session:
         elif t == "reply":
             if a.question: a.reply(m.get("v"))
         elif t == "stop": a.stop_all()
+        elif t == "lang":
+            if (v := m.get("v")) in ("auto", "en", "he"): self.home.cfg["language"] = v; self.home.ui("language", to=v)          # at once, for what is said next; the window thread keeps it
         elif t == "dormant":
             try: ensure()
             except OSError as e: return self.say({"t": "answer", "text": f"I stay on, because nothing would be left to wake me: {e}", "bad": True})
@@ -287,7 +289,7 @@ class Phone:
             finally: self.at_door -= 1
             old, s = self.now, Session(self, r, w, name); self.now = s
             if old: old.say({"t": "gone"}); old.w.close(); self.ear.put("lost")
-            a = self.agent; s.say({"t": "ok", "w": D.PW, "h": D.PH, "pc": socket.gethostname(), "at": addresses(), "port": self.port, "doing": self.doing if a.tasks else "asleep" if a.asleep else "idle"})
+            a = self.agent; s.say({"t": "ok", "w": D.PW, "h": D.PH, "pc": socket.gethostname(), "at": addresses(), "port": self.port, "lang": self.cfg.get("language", "auto"), "doing": self.doing if a.tasks else "asleep" if a.asleep else "idle"})
             if a.question: s.say({"t": "ask", "kind": a.question, "text": a.asking})
             note_down("phone: connected:", name); self._awake(True); self.ui("phone", on=True, text=name); await s.run()
         except (OSError, EOFError, ValueError, TypeError, KeyError, AttributeError, TimeoutError, asyncio.IncompleteReadError) as e: note_down("phone: closed:", type(e).__name__, str(e)[:80])
