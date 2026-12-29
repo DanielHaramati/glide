@@ -204,7 +204,7 @@ class Bar:
         self.cfg["phone"] = False; config.save(self.cfg); self.phone and self.phone.stop(); self.show.say("Phones cannot connect now", 2)
     def forget(self): self.phone and (self.phone.forget(), self.show.say("Forgot all phones", 1.8))
     def mic(self):
-        if self.listener: self.listener.muted = not self.listener.muted; self.show.redo()
+        if self.listener: self.listener.muted = not self.listener.muted; log.log("microphone:", "switched off" if self.listener.muted else "switched on"); self.show.redo()
 
     # -- typing ---------------------------------------------------------------
     def focus(self):

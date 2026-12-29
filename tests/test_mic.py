@@ -34,4 +34,10 @@ def test_a_chosen_one_stays(ears):
     s,start=ears; l=start("desk"); assert wait(lambda: l.fed>3); s.windows="buds"; time.sleep(.3); assert s.opened==["desk"]
 def test_one_that_goes_quiet_is_opened_again(ears):
     s,start=ears; l=start(); assert wait(lambda: l.fed>3); s.dead.add("laptop"); s.windows="laptop"; assert wait(lambda: len(s.opened)>1,8)
+def loud(l,n=4): l._buf=[np.zeros(512,"float32")]*n; l._uid+=1
+def test_switched_off_in_the_middle_of_a_sentence(ears):
+    """The rest never comes, so whoever began on it is told, and words that are still being made out are dropped."""
+    s,start=ears; l=start(); cut=[]; l.on_lost=cut.append; said=[]; l.on_partial=l.on_final=lambda u,t,*a: said.append(u); l.stt=types.SimpleNamespace(language=lambda a: "en",text=lambda *a: "open",clear=True,spoke="en"); assert wait(lambda: l.fed>3)
+    loud(l); u=l._uid; l.muted=True; assert wait(lambda: cut==[u]) and l._buf is None; l.jobs.put((u,np.zeros(16000,"float32"),"partial",0)); l.muted=False; n=l.fed; assert wait(lambda: l.fed>n+3)
+    l.jobs.put((u+1,np.zeros(16000,"float32"),"partial",0)); assert wait(lambda: said==[u+1]); l.muted=True; time.sleep(.1); assert cut==[u]
 def test_windows_says_which(): a=speech.windows_mic(); assert isinstance(a,str) and a==speech.windows_mic()

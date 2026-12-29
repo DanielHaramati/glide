@@ -115,6 +115,18 @@ def test_talking(home):
     while not m.get("end"): m=c.until("words")
     assert m["text"]=="open the window" and time.time()-t<1 and not home.agent.asleep and [x for x in home.agent.did if x[0]=="heard"]==[("heard","open the window")] and "yes" in home.agent.mine.values(); assert wait(lambda: not home.desk.held)
     c.send({"t":"talk","on":True,"held":True}); c.send(b"\0"*32000,"A"); c.send({"t":"talk","on":False}); assert c.until("words")=={"t":"words","text":"","end":True}
+@pytest.mark.parametrize("codec,kind,rate",[("aac","mp4",44100),("libopus","webm",48000)])
+def test_a_recording_when_nothing_came_live(home,codec,kind,rate):
+    """The iPhone's live sound is sometimes stuck; then the whole talk comes as a file."""
+    import av, io
+    with wave.open(str(WAV)) as w: a=np.frombuffer(w.readframes(w.getnframes()),"<i2").reshape(1,-1)
+    out=io.BytesIO(); o=av.open(out,"w",format=kind); s=o.add_stream(codec,rate=rate,layout="mono"); f=av.AudioFrame.from_ndarray(a.copy(),format="s16",layout="mono"); f.sample_rate=16000; r=av.AudioResampler(format="fltp" if codec=="aac" else "s16",layout="mono",rate=rate,frame_size=s.codec_context.frame_size or 960)
+    for x in [*r.resample(f),*r.resample(None)]: [o.mux(p) for p in s.encode(x)]
+    [o.mux(p) for p in s.encode(None)]; o.close(); b=out.getvalue(); c=join(home); c.send({"t":"talk","on":True,"held":True}); [c.send(b[i:i+48000],"M") for i in range(0,len(b),48000)]; c.send({"t":"mic","text":"0 blocks"}); c.send({"t":"talk","on":False}); m=c.until("words")
+    while not m.get("end"): m=c.until("words")
+    assert m["text"]=="open the window" and wait(lambda: not home.desk.held)
+def test_a_broken_recording_is_not_the_end(home):
+    c=join(home); c.send({"t":"talk","on":True,"held":True}); c.send(b"nonsense"*99,"M"); c.send({"t":"talk","on":False}); assert c.until("words")=={"t":"words","text":"","end":True} and wait(lambda: not home.desk.held); c.send({"t":"talk","on":True,"held":True}); sound(c); c.send({"t":"talk","on":False}); assert wait(lambda: ("heard","open the window") in home.agent.did)
 def test_half_a_sentence_is_not_carried_out(home):
     c=join(home); c.send({"t":"talk","on":True,"held":True}); sound(c); assert wait(lambda: home.ear._buf is not None and any(x[0]=="part" for x in home.agent.did)); job=types.SimpleNamespace(stop=threading.Event()); home.agent.live[home.ear._uid]=job; c.s.close()
     assert wait(lambda: not home.now and not home.desk.held) and job.stop.is_set(); time.sleep(.4); assert not any(x[0]=="heard" for x in home.agent.did)

@@ -18,7 +18,7 @@ def main():
                 bus("error", text="Sign in to Claude first. In PowerShell run:  claude.cmd auth login"); time.sleep(4)
             a = agent.Agent(cfg, bus); a.user.start(); bar.agent = a;
             stt = speech.Transcriber(cfg)
-            l = speech.Listener(stt, a.heard_partial, a.heard, lambda v: bus("level", v=v), cfg["mic"], quick=a.quick, unfinished=a.hold, on_alt=a.other, on_error=lambda e: bus("error", text="Something went wrong inside Glide, so I did not do that. The reason is in glide.log")); bar.listener = l; l.start()
+            l = speech.Listener(stt, a.heard_partial, a.heard, lambda v: bus("level", v=v), cfg["mic"], quick=a.quick, unfinished=a.hold, on_alt=a.other, on_lost=a.cut, on_error=lambda e: bus("error", text="Something went wrong inside Glide, so I did not do that. The reason is in glide.log")); bar.listener = l; l.start()
             from . import remote
             bar.phone = remote.Phone(cfg, a, stt, l, bus); bus("ready")
             if cfg["phone"]:

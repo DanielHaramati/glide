@@ -110,6 +110,12 @@ def test_breath_in_the_middle(rig):
     a=rig({"play":[['type "x"'],['done']]},judge=lambda t,c: False); a.heard(1,"Open Spotify."); assert a.opened==["Spotify"]
     a.heard_partial(2,"and play"); a.heard(2,"and play my songs."); assert idle(a); assert a.opened==["Spotify"] and "open Spotify" in a.seen[0].replace("Open","open") and a.h.log==[("type","x")]
     a.last=time.monotonic()-9; a.follow=0; a.heard_partial(3,"nice weather"); a.heard(3,"nice weather today"); time.sleep(.1); assert not a.tasks and len(a.seen)==2
+def test_cut_off_sentence_does_not_swallow_the_next(rig):
+    """The microphone was switched off while a task had begun on the first words."""
+    a=rig({"still talking":[["more"]]*9,"scroll":[['type "x"'],["done"]]}); a.cfg["listen_mode"]="all"
+    for p in ("click on the search","click on the search bar and","click on the search bar and write"): a.heard_partial(1,p)
+    a.heard_partial(1,"click on the search bar and write"); assert wait(lambda: a.live); t=a.live[1]; a.cut(1); assert idle(a) and t.stop.is_set() and not a.live and not a.partial
+    a.heard(10**9,"find the scroll of truth"); assert wait(lambda: a.h.log==[("type","x")]) and idle(a); a.cut(5)
 def test_quick(rig):
     a=rig({},judge=lambda t,c: False); assert a.quick("Stop.") and a.quick("Hey Claude, scroll down.") and a.quick("scroll down") and not a.quick("write a letter")
     assert not rig({}).quick("scroll down")

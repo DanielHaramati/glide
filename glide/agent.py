@@ -230,6 +230,12 @@ class Agent:
 
     def _opened(self, hit): return f"(You already opened {hit[1]} while they were speaking.)" if hit else ""
 
+    def cut(self, uid):
+        """The microphone was switched off in the middle of this sentence. What was already begun on it stops, or it would wait for the rest and swallow whatever is said next."""
+        with self.lock: t = self.live.pop(uid, None); self.partial.pop(uid, None); self.early.pop(uid, None)
+        if t: t.stop.set()
+        note_down("cut off in the middle of a sentence"); self.ui("idle")
+
     def heard(self, uid, text):
         """The sentence is over. text is empty when nothing could be made out after all."""
         self.over = time.monotonic(); self.ui("heard"); alt = self.alts.get(uid, ""); note_down("heard:", text, *(["| or:", alt] if alt else []))
