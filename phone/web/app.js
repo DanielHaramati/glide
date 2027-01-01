@@ -88,7 +88,7 @@ async function pair() {
 }
 $("door-go").onclick = pair; $("code").onkeydown = e => { if (e.key === "Enter") pair(); };
 
-function atDoor(note = "") { round++; keys(false); show($("main"), false); show($("nap"), false); show($("door"), true); $("door-note").textContent = note; $("code").value = ""; show($("home"), !(navigator.standalone || matchMedia("(display-mode: standalone)").matches)); }
+function atDoor(note = "") { round++; keys(false); wristAway(); show($("main"), false); show($("nap"), false); show($("door"), true); $("door-note").textContent = note; $("code").value = ""; show($("home"), !(navigator.standalone || matchMedia("(display-mode: standalone)").matches)); }
 function forget() { round++; const l = link; link = null; dormant = wanted = false; waking = 0; quiet(); hush(); if (l) { l.closed = null; l.close(); } ["id", "token", "pc"].forEach(saved.drop); }
 
 /** Keeps trying for as long as the app is on the screen. */
@@ -138,6 +138,7 @@ function take(m) {
     case "title": title = s; paint(); break;
     case "doing": doing = m.s; mic.busy(doing === "busy"); if (doing !== "busy") title = ""; if (doing === "done") tidy(1500); paint(); break;
     case "lang": tongue(m.v); break;
+    case "watch": wrist(m); break;
     case "sound": if (m.bad && playing) noSound("Windows does not hand over the PC's sound"); break;
     case "dark": screen.dark = "Windows is locked or is asking for permission"; screen.draw(); break;
     case "blocked": hint("Windows does not let me click in that window. It may be running as administrator"); break;
@@ -345,6 +346,20 @@ const LANGS = [...$("lang").children];
 /** An older Glide does not say which one it is: then there is nothing to choose. */
 function tongue(v) { show($("lang"), v); for (const b of LANGS) { const on = b.dataset.v === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); } }
 for (const b of LANGS) b.onclick = () => { if (!link) return hint("Not connected to the PC yet"); const v = b.dataset.v; tongue(v); send({ t: "lang", v }); hint(v === "he" ? "I listen for Hebrew only" : v === "en" ? "I listen for English only" : "I work out the language myself"); };
+
+// -- the Apple Watch: its code is made here, because this phone is already known to the PC. See glide/watch.py -------------------------------
+/** What the PC says about it. The code comes only once, right after it was made. */
+function wrist(m) {
+  const has = !!m.since; if ($("wrist").hidden) return; show($("w-new"), m.secret); $("w-secret").value = m.secret || ""; show($("w-make"), !m.secret); show($("w-drop"), has); $("w-make").textContent = has ? "Make a new code" : "Make a code";
+  $("w-note").textContent = m.secret ? "Copy this code into the watch's shortcuts now. It is shown only once. Whoever has it can use Glide on your PC, so do not share the shortcuts." : has ? `A watch may use Glide since ${m.since}. A new code replaces the old one.` : "Your watch can use Glide through the Shortcuts app. It needs its own code first.";
+}
+function wristAway() { show($("wrist"), false); $("w-secret").value = ""; }
+const askWrist = what => { if (link && !dormant) send({ t: "watch", do: what }); else $("w-note").textContent = "Not connected to the PC yet. Try again in a moment."; };
+$("m-watch").onclick = () => { if (!link || dormant) return hint("Not connected to the PC yet"); for (const n of ["w-new", "w-make", "w-drop"]) show($(n), false); $("w-note").textContent = "This Glide on your PC does not know the watch yet. Close Glide there and start it again."; show($("wrist"), true); askWrist("look"); };          // an older Glide does not answer
+$("w-make").onclick = () => { if ($("w-drop").hidden || confirm("Make a new code? The old one stops working.")) askWrist("new"); };
+$("w-drop").onclick = () => { if (confirm("Remove the watch? Its shortcuts stop working.")) askWrist("drop"); };
+$("w-copy").onclick = async () => { const b = $("w-copy"); try { await navigator.clipboard.writeText($("w-secret").value); b.textContent = "Copied"; } catch { $("w-secret").select(); b.textContent = "Hold the code to copy it"; } setTimeout(() => { b.textContent = "Copy the code"; }, 2500); };
+$("w-close").onclick = wristAway;
 
 // -- the bar and the menu --------------------------------------------------------------------------------------------------------
 const mode = () => { small($("b-mode"), fingers.pointer ? "Pointer" : "Touch", fingers.pointer ? "pointer" : "touch"); screen.draw(); };

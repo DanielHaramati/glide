@@ -48,7 +48,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; strok
 .page > * { flex: none; max-width: 440px; } .page img { border-radius: 20px; } .page h1 { margin: 20px 0 8px; font-size: 26px; font-weight: 600; } .page p { color: var(--soft); margin-bottom: 24px; }
 #home { margin: 8px 0 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); font-size: 15px; text-align: start; }
 #code { text-align: center; font: 24px ui-monospace, monospace; letter-spacing: .12em; margin-bottom: 12px; text-transform: uppercase; } #code::placeholder { text-transform: none; }
-.wide { width: 100%; min-height: 54px; font-size: 17px; margin-bottom: 16px; } #door-note { color: #ffb3be; } #nap { justify-content: center; }
+.wide { width: 100%; min-height: 54px; font-size: 17px; margin-bottom: 16px; } #door-note { color: #ffb3be; } #nap { justify-content: center; } #w-new { width: 100%; } #w-secret { margin-bottom: 12px; font: 13px ui-monospace, monospace; }
 
 @media (orientation: landscape) and (max-height: 520px) {
   #main { flex-direction: row; } #bar { flex-direction: column; width: 104px; height: 100%; padding: 4px 0 env(safe-area-inset-bottom); } #mic { margin: -4px 0; } .small { width: 100%; min-height: 44px; }
